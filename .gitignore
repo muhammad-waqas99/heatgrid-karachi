@@ -7,3 +7,11 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 npm-debug.log*
+
+.agents/
+.codex/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+playwright-report/
+test-results/

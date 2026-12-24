@@ -2,7 +2,7 @@
 
 ## Phase 1 checkpoint
 
-Import browser-facing types and allowed values from `@/lib/types`. Use the interfaces in `@/hooks/useSession`, `@/hooks/useReliefData` and `@/hooks/useCityData` to type frontend adapters. These modules currently export types only. Live hooks, Supabase RPCs and HTTP handlers will follow after the contract checkpoint.
+Import browser-facing types and allowed values from `@/lib/types`. Use the interfaces in `@/hooks/useSession`, `@/hooks/useReliefData` and `@/hooks/useCityData` to type frontend adapters. The runtime session hook and the public city-layer and station confirmation RPCs are available with the Phase 2 migrations. The relief and city data modules currently export hook signatures. See [database and Auth setup](../supabase/README.md).
 
 For UI development, call `createDevelopmentFixtures(new Date())` from `@/lib/fixtures/development` once per preview session. Pass `city.publicLayers` to the map, `city.citizenActivity` to the citizen preview, and `operator` or `admin` to the corresponding previews. Render `developmentFixtureLabel` alongside preview data. Preview profiles and UUIDs are synthetic. Use `developmentSampleTrip` only for its named preset and fixed pins.
 
@@ -39,4 +39,4 @@ Citizens confirm the pin is a public place before submitting. The RPC shape foll
 
 From the clean frontend checkout, cherry-pick the Phase 1 commit supplied in the handoff. Import the contracts, replace temporary UI fixture shapes as needed, then run `npm run lint`, `npm run typecheck`, and `npm run build`. Run the contract fixture checks from either checkout with `node --test tests/contracts.test.mjs`.
 
-The backend worktree started at shared foundation `7cf1872`. Architecture V3 pages 1–17 govern, and the appendix supplies the retained station/stock schema, API and freshness rules. The plan and status tracker outside this checkout describe the historical rollout. Schema, auth configuration and permission testing are the next checkpoint.
+The backend worktree started at shared foundation `7cf1872`. Architecture V3 pages 1–17 govern, and the appendix supplies the retained station/stock schema, API and freshness rules. The plan and status tracker outside this checkout describe the historical rollout. See the [database verification instructions](../supabase/README.md#verification) for the Phase 2 checks.

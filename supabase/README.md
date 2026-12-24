@@ -1,6 +1,8 @@
 # HeatGrid Karachi database and Auth
 
-Apply migrations `001` through `009`, then `011`, on a fresh project. Version `010` remains reserved for optional evidence. On an existing project, apply only the migrations missing from its history. They define the original six tables, the additive citizen and community schema, read policies, the station confirmation RPC and the public city-layer RPC. The usage and restock migrations establish ledger and request constraints. Their write RPCs are scheduled with stretch work. Migration `009_community_rpc.sql` enables report submission and review. Migration `011_cleanup_rpc.sql` adds cleanup lifecycle and capacity-checked participation. Evidence metadata stays private, and photo uploads are disabled until the optional Storage migration.
+On a fresh Supabase project, apply `001` through `009`, then `011` through `016` in order. The sequence skips `010`. The last five migrations add stock workflows, private evidence in Supabase Storage, city operations and report history, inventory setup, and volunteer tasks.
+
+On an existing project, compare migration history with the installed objects before applying missing files. The HeatGrid demo received `012`–`016` through SQL Editor. It had no CLI migration history table during verification. Avoid replaying installed migrations when linking a CLI workspace.
 
 ## Authorized demo setup
 
@@ -16,6 +18,8 @@ Apply migrations `001` through `009`, then `011`, on a fresh project. Version `0
 
    The seed is transactional and uses fixed demo IDs for stations, reports and events. Reapplying it preserves existing records. It rejects an existing profile with a different role or assignment. Reconfirm the stations and review event dates before a later rehearsal.
 4. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in untracked `.env.local`. Use the public `sb_publishable_` key. Reload the dev server after changing these values. Agent 1 can import the runtime `useSession` from `@/hooks/useSession` and use `roleHomePaths` after sign-in. `get_city_layers` returns the public contract and `confirm_station` accepts the existing wire arguments.
+5. For simulated supply data, run `seed-stock.sql` after the station and operator seed. A fresh demo has two balances per station and three opening or usage entries per balance. Keep this step out of production.
+6. For hosted capacity tests, use two distinct confirmed Auth users with citizen profiles and no assigned station. Keep their credentials in local, ignored configuration.
 
 ## Verification
 

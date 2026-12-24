@@ -33,6 +33,7 @@ export function ReportForm() {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     const description = String(data.get("description")).trim();
+    if (data.get("publicPlace") !== "on") return setError("Confirm that the pin is in a public place.");
     if (!pin || (!live && !area.trim()) || !description)
       return setError("Choose a pin and enter a public landmark and description.");
     setError("");
@@ -156,7 +157,7 @@ export function ReportForm() {
               : "Use fictional details in this preview."}
           </small>
           <label className="row">
-            <input type="checkbox" required />I confirm this is a public place.
+            <input type="checkbox" name="publicPlace" required />I confirm this is a public place.
           </label>
           {error && <p role="alert">{error}</p>}
           {mutation.message && (

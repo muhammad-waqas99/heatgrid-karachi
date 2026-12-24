@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { usePreview } from "./demo/Preview";
-import { available, checkLabel, distance, metres, type Point } from "./demo/fixtures";
+import { available, checkLabel, distance, inKarachi, metres, type Point } from "./demo/fixtures";
 import { Locate, Weather } from "./Shared";
 import { MapLoader } from "./MapLoader";
 import { ScreenHeading } from "./ScreenHeading";
 import { ReminderControls } from "./Reminder";
 
 import { developmentSampleTrip } from "@/lib/fixtures/development";
-import { inEast } from "./district";
+import { getRouteProximity } from "@/lib/engine/trip";
 
 const { route, name: sampleName } = developmentSampleTrip;
 const sample = route.geometry.coordinates.map(([lng, lat]): Point => [lat, lng]);
@@ -24,15 +24,20 @@ export function TripPlanner() {
   const [example, setExample] = useState(false);
   const [error, setError] = useState("");
   const stops = camps
-    .filter(
-      (camp) =>
-        camp.water && available(camp) && sample.some((point) => distance(camp.point, point) <= 300),
+    .filter((camp) => camp.water === true && available(camp))
+    .flatMap((camp) => {
+      const [lat, lng] = camp.point;
+      const proximity = getRouteProximity({ lat, lng }, route.geometry.coordinates);
+      return proximity && proximity.offsetM <= 300 ? [{ camp, ...proximity }] : [];
+    })
+    .sort((a, b) =>
+      a.distanceAlongM - b.distanceAlongM || a.offsetM - b.offsetM || a.camp.id.localeCompare(b.camp.id),
     )
     .slice(0, 3);
   const pins = [from, to].filter((point): point is Point => !!point);
 
   function pick(point: Point) {
-    if (!inEast(point)) return setError("Choose a point in Karachi East.");
+    if (!inKarachi(point)) return setError("Choose a point in the Karachi demo area.");
     const other = example ? undefined : target === "Start" ? to : from;
     if (other && distance(other, point) < 1) return setError("Choose two different points.");
     if (example) {
@@ -89,7 +94,7 @@ export function TripPlanner() {
               Rider mode · Car-based road estimate
             </label>
           )}
-          <p>Choose a field, then tap the map or select a Karachi East landmark.</p>
+          <p>Choose a field, then tap the map or select a Karachi landmark.</p>
           {["Start", "Destination"].map((field, index) => (
             <button
               key={field}
@@ -111,9 +116,7 @@ export function TripPlanner() {
               }}
             >
               <option value="">Select landmark</option>
-              {camps
-                .filter((camp) => inEast(camp.point))
-                .map((camp) => (
+              {camps.map((camp) => (
                   <option key={camp.id} value={camp.id}>
                     {camp.name}
                   </option>
@@ -146,7 +149,8 @@ export function TripPlanner() {
           <Weather />
           <MapLoader
             east={!example}
-            items={example ? stops.map((camp) => ({ ...camp, layer: "Water" })) : []}
+            citywide
+            items={example ? stops.map(({ camp }) => ({ ...camp, layer: "Water" })) : []}
             route={example ? sample : undefined}
             pins={pins}
             pinLabels={from ? ["A", "B"] : ["B"]}
@@ -162,11 +166,11 @@ export function TripPlanner() {
                 unverified.
               </p>
               {!stops.length && <p>No confirmed stops on this sample.</p>}
-              {stops.map((camp) => (
+              {stops.map(({ camp, offsetM }) => (
                 <div key={camp.id} className="entry">
                   <h3>{camp.name}</h3>
                   <small>
-                    Within 300 m of the sample line · {checkLabel(camp)}
+                    {metres(offsetM)} from the sample line · {checkLabel(camp)}
                     {camp.record?.isDemo && " · Demo station"}
                   </small>
                 </div>

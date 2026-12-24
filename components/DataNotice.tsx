@@ -37,7 +37,7 @@ export function Caption() {
   if (!live)
     return (
       <>
-        <span className="demo-tag">Demo data</span> Changes reset on refresh
+        <span className="demo-tag">Demo preview</span> Changes reset on refresh
       </>
     );
   return (

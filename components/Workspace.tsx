@@ -156,18 +156,22 @@ export function Account({ next }: { next?: string }) {
     <>
       <ScreenHeading
         section="Account"
-        title={session.status === "authenticated" ? "Your account" : "Sign in"}
+        title={session.status === "authenticated" || session.status === "profile_missing" ? "Your account" : "Sign in"}
       />
       <div className="split account">
         <section className="panel stack">
           {session.status === "loading" ? (
             <DataNotice loading>Checking your session…</DataNotice>
-          ) : session.status === "authenticated" ? (
+          ) : session.status === "authenticated" || session.status === "profile_missing" ? (
             <>
-              <p>Signed in as {session.profile.role}.</p>
-              <Link className="btn" href={roleHomePaths[session.profile.role]}>
-                Open workspace
-              </Link>
+              {session.status === "authenticated" && (
+                <>
+                  <p>Signed in as {session.profile.role}.</p>
+                  <Link className="btn" href={roleHomePaths[session.profile.role]}>
+                    Open workspace
+                  </Link>
+                </>
+              )}
               <button className="plain" disabled={isSubmitting} onClick={() => void signOut()}>
                 Log out
               </button>

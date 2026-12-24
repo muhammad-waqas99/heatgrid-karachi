@@ -90,7 +90,7 @@ export function Operator() {
           )}
           <Resources camps={[camp]} />
           <Link className="text-link" href="/">
-            Explore Karachi East
+            Explore Karachi
           </Link>
         </section>
         <form

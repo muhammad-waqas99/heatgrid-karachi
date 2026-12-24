@@ -30,15 +30,15 @@ function eastZoom(width: number) {
   return width < 380 ? 12.75 : width < 500 ? 13 : width < 820 ? 13.5 : 14;
 }
 
-function createMap(container: HTMLDivElement, east: boolean, focus?: Point, route?: Point[]) {
+function createMap(container: HTMLDivElement, east: boolean, citywide: boolean, focus?: Point, route?: Point[]) {
   const map = L.map(container, {
     zoomControl: false,
     zoomAnimation: false,
     fadeAnimation: false,
     markerZoomAnimation: false,
-    minZoom: east ? 12 : 10,
+    minZoom: east && !citywide ? 12 : 10,
     maxZoom: 19,
-    maxBounds: east ? L.latLngBounds(eastBoundary).pad(0.15) : undefined,
+    maxBounds: east && !citywide ? L.latLngBounds(eastBoundary).pad(0.15) : undefined,
     maxBoundsViscosity: 1,
     zoomSnap: 0.25,
     zoomDelta: 1,
@@ -84,6 +84,7 @@ export default function ReliefMap({
   onSelect,
   onPin,
   east = false,
+  citywide = false,
   recenter,
 }: MapProps) {
   const container = useRef<HTMLDivElement>(null);
@@ -91,7 +92,7 @@ export default function ReliefMap({
   const markers = useRef(new Map<string, { marker: L.Marker; key: string }>());
   const [tileStatus, setTileStatus] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const initialize = useEffectEvent((node: HTMLDivElement) => createMap(node, east, focus, route));
+  const initialize = useEffectEvent((node: HTMLDivElement) => createMap(node, east, citywide, focus, route));
   const pick = useEffectEvent((point: Point) => onPin?.(point));
   const select = useEffectEvent((id: string, point: Point) => {
     if (onSelect) onSelect(id);
@@ -111,7 +112,7 @@ export default function ReliefMap({
       map.remove();
       instance.current = null;
     };
-  }, [east]);
+  }, [citywide, east]);
 
   useEffect(() => {
     const map = instance.current;
@@ -145,7 +146,7 @@ export default function ReliefMap({
       tiles.remove();
       tiles.off();
     };
-  }, [east, attempt]);
+  }, [citywide, east, attempt]);
 
   const interactive = !!onSelect;
   useEffect(() => {
@@ -155,7 +156,7 @@ export default function ReliefMap({
     const visible = new Set<string>();
     const positions = new Map<string, number>();
     for (const item of items) {
-      if (!(east ? inEast(item.point) : inKarachi(item.point))) continue;
+      if (!(east && !citywide ? inEast(item.point) : inKarachi(item.point))) continue;
       visible.add(item.id);
       const position = item.point.join();
       const offset = positions.get(position) ?? 0;
@@ -199,7 +200,7 @@ export default function ReliefMap({
       marker.remove();
       registry.delete(id);
     }
-  }, [east, items, interactive, selected]);
+  }, [citywide, east, items, interactive, selected]);
 
   useEffect(() => {
     const map = instance.current;
@@ -218,7 +219,7 @@ export default function ReliefMap({
     return () => {
       group.remove();
     };
-  }, [east, pins, route, pinLabels]);
+  }, [citywide, east, pins, route, pinLabels]);
 
   useEffect(() => {
     const map = instance.current;
@@ -239,7 +240,7 @@ export default function ReliefMap({
     } else if (east) {
       map.setView(eastCenter, eastZoom(map.getSize().x), { animate: false });
     }
-  }, [east, focus, route, selected, recenter]);
+  }, [citywide, east, focus, route, selected, recenter]);
 
   return (
     <div className="map-frame">
@@ -247,7 +248,7 @@ export default function ReliefMap({
         ref={container}
         className="map-canvas"
         role="region"
-        aria-label={east ? "Karachi East street map" : "Karachi street map"}
+        aria-label={east && !citywide ? "Karachi East street map" : "Karachi street map"}
       />
       {tileStatus && (
         <div className="tile-status" role="status">

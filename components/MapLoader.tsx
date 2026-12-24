@@ -10,6 +10,7 @@ export interface MapItem extends Place {
 
 export interface MapProps {
   east?: boolean;
+  citywide?: boolean;
   recenter?: number;
   items: MapItem[];
   selected?: string;

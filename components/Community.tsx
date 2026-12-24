@@ -1,17 +1,38 @@
 "use client";
 
 import { setParticipation } from "@/lib/city";
+import { getCleanupRelief } from "@/lib/engine/cleanupRelief";
 import { useMutation } from "./useMutation";
 import { DataNotice } from "./DataNotice";
 import { Capacity, Analytics, CitizenCharts } from "./Charts";
 import Link from "next/link";
 import { CalendarDays, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
-import { usePreview } from "./demo/Preview";
-import { available, checkLabel, distance, metres, stamp, type Cleanup } from "./demo/fixtures";
+import { usePreview, type LiveWorkspace } from "./demo/Preview";
+import { available, checkLabel, distance, metres, stamp, type Cleanup, type Station } from "./demo/fixtures";
 import { ScreenHeading } from "./ScreenHeading";
 import { MapLoader } from "./MapLoader";
 import { Weather } from "./Shared";
+
+function getNearbyCamps(event: Cleanup, camps: Station[], clock: number, live?: LiveWorkspace) {
+  if (live) {
+    const { relief, sync } = live.data;
+    const [lat, lng] = event.point;
+    const lastSyncedAt = sync.connection === "offline" ? null : sync.lastSyncedAt;
+    return getCleanupRelief(relief.data?.stations ?? [], { lat, lng }, lastSyncedAt, clock)
+      .flatMap(({ station, distanceM }) => {
+        const camp = camps.find(({ id }) => id === station.id);
+        return camp ? [{ camp, offset: distanceM }] : [];
+      });
+  }
+
+  return camps
+    .filter(available)
+    .map((camp) => ({ camp, offset: distance(camp.point, event.point) }))
+    .filter(({ offset }) => offset <= 1000)
+    .sort((a, b) => a.offset - b.offset || a.camp.id.localeCompare(b.camp.id))
+    .slice(0, 3);
+}
 
 function EventRow({ event }: { event: Cleanup }) {
   return (
@@ -37,7 +58,7 @@ function EventRow({ event }: { event: Cleanup }) {
 }
 
 export function EventList() {
-  const { events, camps } = usePreview();
+  const { events, camps, clock, live } = usePreview();
   const [upcoming, setUpcoming] = useState(true);
   const filtered = events
     .filter((event) => !upcoming || event.status === "Scheduled")
@@ -59,12 +80,14 @@ export function EventList() {
             />
             Scheduled events only
           </label>
-          {!filtered.length && <p>No scheduled cleanups.</p>}
+          {!filtered.length && (!live || live.data.publicLayers.status === "ready") && (
+            <p>{upcoming ? "No scheduled cleanups." : "No published cleanups."}</p>
+          )}
           {filtered.map((event) => (
             <div key={event.id} className="mb-4">
               <EventRow event={event} />
               <small>
-                {camps.some((camp) => available(camp) && distance(camp.point, event.point) <= 1000)
+                {getNearbyCamps(event, camps, clock, live).length > 0
                   ? "Relief within 1 km"
                   : "No confirmed nearby point"}
               </small>
@@ -150,7 +173,7 @@ export function ReportDetails({ id }: { id: string }) {
 }
 
 export function EventDetails({ id }: { id: string }) {
-  const { events, setEvents, camps, workspace, setWorkspace, live } = usePreview();
+  const { events, setEvents, camps, clock, workspace, setWorkspace, live } = usePreview();
   const event = events.find((item) => item.id === id);
   const mutation = useMutation();
   const [now, setNow] = useState<number>();
@@ -163,12 +186,7 @@ export function EventDetails({ id }: { id: string }) {
   if (!event && live?.data.publicLayers.status === "loading")
     return <DataNotice loading>Loading cleanup…</DataNotice>;
   if (!event) return <Missing title="Cleanup unavailable" />;
-  const nearby = camps
-    .filter(available)
-    .map((camp) => ({ camp, offset: distance(camp.point, event.point) }))
-    .filter((item) => item.offset <= 1000)
-    .sort((a, b) => a.offset - b.offset)
-    .slice(0, 3);
+  const nearby = getNearbyCamps(event, camps, clock, live);
   const open = now && event.status === "Scheduled" && Date.parse(event.start) > now;
   async function toggle() {
     if (workspace !== "Citizen" || !event) return;

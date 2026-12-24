@@ -157,3 +157,14 @@ test("cleanup relief takes at most three eligible stations within one kilometre"
     timeBefore(0), now).map((point) => point.station.id), ["c", "d"]);
   assert.deepEqual(getCleanupRelief(stations, venue, timeBefore(3), now), []);
 });
+
+test("trip proximity finds stations near a segment between route vertices", async () => {
+  const { getRouteProximity } = await import("../lib/engine/trip.ts");
+  const route = [[67.02, 24.86], [67.04, 24.86]];
+  const near = getRouteProximity({ lat: 24.861, lng: 67.03 }, route);
+  assert.ok(Math.abs(near.offsetM - 111.2) < 0.1);
+  assert.ok(near.distanceAlongM > 1_000);
+  const pastEnd = getRouteProximity({ lat: 24.86, lng: 67.044 }, route);
+  assert.ok(pastEnd.offsetM > 300);
+  assert.equal(getRouteProximity({ lat: 24.86, lng: 67.02 }, route.slice(0, 1)), null);
+});

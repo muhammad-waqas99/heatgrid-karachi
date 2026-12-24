@@ -1,6 +1,6 @@
 "use client";
 
-import { eastCenter, inEast } from "./district";
+import { eastCenter } from "./district";
 import { Count, useEntrance } from "./Motion";
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
@@ -30,6 +30,7 @@ import {
   categories,
   checkLabel,
   distance,
+  inKarachi,
   metres,
   stamp,
   type Layer,
@@ -61,10 +62,13 @@ export function CityMap() {
   const lastFocus = useRef<HTMLElement | null>(null);
   const items: MapItem[] = [];
   for (const camp of camps) {
-    const water = filters.includes("Water") && camp.water;
-    const shade = filters.includes("Shade") && camp.shade;
-    if ((!water && !shade) || (fresh && !available(camp))) continue;
-    items.push({ ...camp, layer: water ? "Water" : "Shade", inactive: !available(camp) });
+    const water = filters.includes("Water") && camp.water === true;
+    const shade = filters.includes("Shade") && camp.shade === true;
+    const unknownWater = filters.includes("Water") && camp.water === null;
+    const unknownShade = filters.includes("Shade") && camp.shade === null;
+    const eligible = (water || shade) && available(camp);
+    if ((!water && !shade && !unknownWater && !unknownShade) || (fresh && !eligible)) continue;
+    items.push({ ...camp, layer: water || (!shade && unknownWater) ? "Water" : "Shade", inactive: !eligible });
   }
   if (filters.includes("Waste")) {
     for (const report of publicReports) {
@@ -100,7 +104,6 @@ export function CityMap() {
     }
   }
   const results = items
-    .filter((item) => inEast(item.point))
     .filter((item) =>
       (item.name + " " + item.area).toLowerCase().includes(query.trim().toLowerCase()),
     )
@@ -144,7 +147,7 @@ export function CityMap() {
       ?.focus({ preventScroll: true });
   }, [selected]);
   function pick(point: Point) {
-    if (!inEast(point)) return setError("Choose a point inside Karachi East.");
+    if (!inKarachi(point)) return setError("Choose a point inside the Karachi demo area.");
     setOrigin(point);
     setError("");
     setSelected("");
@@ -191,9 +194,9 @@ export function CityMap() {
       <aside className="discovery" aria-label="Relief directory">
         <div className="finder">
           <div className="finder-title">
-            <h1>Karachi East</h1>
+            <h1>Karachi</h1>
             <span className={live ? "data-tag" : "demo-tag"}>
-              {live ? "Supabase source" : "Demo data"}
+              {live ? "Supabase source" : "Demo preview"}
             </span>
             <button className="plain" onClick={reset}>
               <RotateCcw size={15} />
@@ -369,6 +372,7 @@ export function CityMap() {
       <div className="map-space">
         <MapLoader
           east
+          citywide
           recenter={recenter}
           items={results}
           focus={current?.point ?? origin ?? (query ? results[0]?.point : undefined)}
@@ -400,7 +404,7 @@ export function CityMap() {
                 ? "Tap the map to set your starting point"
                 : live?.data.relief.status === "loading"
                   ? "Loading relief stations…"
-                  : "No matches in Karachi East. Change the search or layers.")}
+                  : "No matches in the Karachi demo area. Change the search or layers.")}
           </p>
         )}
 
@@ -418,8 +422,8 @@ export function CityMap() {
         <Weather />
         <button
           className="recenter icon-button"
-          aria-label="Fit Karachi East places"
-          title="Fit Karachi East places"
+          aria-label="Reset map to Karachi East"
+          title="Reset map to Karachi East"
           onClick={() => {
             setSelected("");
             setRecenter((value) => value + 1);

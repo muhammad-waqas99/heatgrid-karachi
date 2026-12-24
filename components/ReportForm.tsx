@@ -14,25 +14,35 @@ import { ScreenHeading } from "./ScreenHeading";
 export function ReportForm() {
   const { camps, setIssues, live } = usePreview();
   const [pin, setPin] = useState<Point>();
+  const [stationId, setStationId] = useState<string>();
+  const [confirmed, setConfirmed] = useState(false);
+  const [latitudeInput, setLatitudeInput] = useState("");
+  const [longitudeInput, setLongitudeInput] = useState("");
+  const [coordinatesEdited, setCoordinatesEdited] = useState(false);
   const [error, setError] = useState("");
   const [area, setArea] = useState("");
   const router = useRouter();
   const actionId = useActionId();
   const mutation = useMutation();
 
-  function pick(point: Point) {
+  function pick(point: Point, linkedStationId?: string) {
     if (!inKarachi(point)) {
-      setPin(undefined);
       setError("Choose a public place within the supported Karachi area.");
       return;
     }
+    setStationId(linkedStationId);
     setPin(point);
+    setLatitudeInput(point[0].toFixed(6));
+    setLongitudeInput(point[1].toFixed(6));
+    setCoordinatesEdited(false);
+    setConfirmed(false);
     setError("");
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     const description = String(data.get("description")).trim();
+    if (coordinatesEdited) return setError("Select Place pin to apply the edited coordinates.");
     if (data.get("publicPlace") !== "on") return setError("Confirm that the pin is in a public place.");
     if (!pin || (!live && !area.trim()) || !description)
       return setError("Choose a pin and enter a public landmark and description.");
@@ -45,7 +55,7 @@ export function ReportForm() {
     );
     if (!category || !severity) return setError("Choose a report category and severity.");
     if (live) {
-      const input = { category, severity, description, lat: pin[0], lng: pin[1] };
+      const input = { category, severity, description, lat: pin[0], lng: pin[1], stationId };
       const id = actionId(input);
       if (
         await mutation.run(() => submitReport({ ...input, id }), live.refresh, "Report submitted.")
@@ -78,7 +88,7 @@ export function ReportForm() {
         <section className="stack">
           <h2>Mark a public place in Karachi</h2>
           <p>
-            Tap the map or choose a landmark. Avoid homes and identifying details. Published pins
+            Tap the map, drag your pin, or choose a landmark. Avoid homes and identifying details. Published pins
             are rounded to about 100 m.
           </p>
           <MapLoader
@@ -87,6 +97,7 @@ export function ReportForm() {
             pins={pin ? [pin] : []}
             focus={pin}
             onPin={pick}
+            onPinMove={(_, point) => pick(point)}
           />
           <Locate onPoint={pick} />
           <label className="field">
@@ -96,7 +107,7 @@ export function ReportForm() {
               onChange={(e) => {
                 const camp = camps.find((item) => item.id === e.target.value);
                 if (camp) {
-                  pick(camp.point);
+                  pick(camp.point, camp.id);
                   setArea(camp.name);
                 }
                 e.target.value = "";
@@ -110,7 +121,23 @@ export function ReportForm() {
               ))}
             </select>
           </label>
-          <small role="status">{pin ? "Pin selected" : "Choose a location to continue"}</small>
+          <small role="status">{pin ? `Private pin · ${pin[0].toFixed(6)}, ${pin[1].toFixed(6)}` : "Choose a location to continue"}</small>
+          <details>
+            <summary>Enter coordinates manually</summary>
+            <div className="row wrap">
+              <label className="field">
+                Latitude
+                <input inputMode="decimal" value={latitudeInput} onChange={(e) => { setLatitudeInput(e.target.value); setConfirmed(false); setCoordinatesEdited(true); }} />
+              </label>
+              <label className="field">
+                Longitude
+                <input inputMode="decimal" value={longitudeInput} onChange={(e) => { setLongitudeInput(e.target.value); setConfirmed(false); setCoordinatesEdited(true); }} />
+              </label>
+              <button type="button" className="plain" onClick={() => pick([Number(latitudeInput), Number(longitudeInput)])}>
+                Place pin
+              </button>
+            </div>
+          </details>
         </section>
         <section className="panel stack">
           {!live && (
@@ -157,7 +184,7 @@ export function ReportForm() {
               : "Use fictional details in this preview."}
           </small>
           <label className="row">
-            <input type="checkbox" name="publicPlace" required />I confirm this is a public place.
+            <input type="checkbox" name="publicPlace" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} required />I confirm this is a public place.
           </label>
           {error && <p role="alert">{error}</p>}
           {mutation.message && (

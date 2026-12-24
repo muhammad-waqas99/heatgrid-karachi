@@ -82,7 +82,9 @@ export default function ReliefMap({
   pinLabels,
   route,
   onSelect,
+  cells,
   onPin,
+  onPinMove,
   east = false,
   citywide = false,
   recenter,
@@ -94,6 +96,8 @@ export default function ReliefMap({
   const [attempt, setAttempt] = useState(0);
   const initialize = useEffectEvent((node: HTMLDivElement) => createMap(node, east, citywide, focus, route));
   const pick = useEffectEvent((point: Point) => onPin?.(point));
+  const movePin = useEffectEvent((index: number, point: Point) => onPinMove?.(index, point));
+  const draggablePins = Boolean(onPinMove);
   const select = useEffectEvent((id: string, point: Point) => {
     if (onSelect) onSelect(id);
     else onPin?.(point);
@@ -147,6 +151,25 @@ export default function ReliefMap({
       tiles.off();
     };
   }, [citywide, east, attempt]);
+
+  useEffect(() => {
+    const map = instance.current;
+    if (!map || !cells?.length) return;
+    const group = L.layerGroup().addTo(map);
+    const bounds = L.latLngBounds(cells.flatMap((cell) => cell.bounds));
+
+    for (const cell of cells) {
+      const { classification, zone } = cell;
+      const color = classification === "good" ? "#14563d" : classification === "limited" ? "#854d0e" : "#882c1a";
+      const label = document.createElement("span");
+      label.textContent = classification === "good" ? "G" : classification === "limited" ? "L" : "S";
+      L.rectangle(cell.bounds, { color, weight: 2, dashArray: classification === "limited" ? "6 4" : undefined, fillOpacity: 0.25 })
+        .bindTooltip(label, { permanent: true, direction: "center", className: "coverage-cell-label" }).addTo(group);
+      label.setAttribute("title", zone.id + " · " + classification);
+    }
+    map.fitBounds(bounds, { padding: [20, 20], animate: false });
+    return () => { group.remove(); };
+  }, [cells, citywide, east]);
 
   const interactive = !!onSelect;
   useEffect(() => {
@@ -211,15 +234,30 @@ export default function ReliefMap({
       L.polyline(route, { weight: 4, color: "#104F7D" }).addTo(group);
     }
     pins?.forEach((point, index) => {
-      if (inKarachi(point))
+      if (!inKarachi(point)) return;
+      const label = pinLabels?.[index] ?? (index ? "B" : "A");
+      if (!draggablePins) {
         L.circleMarker(point, { color: "#102d35", fillColor: "#ffb23e", fillOpacity: 1, radius: 9 })
-          .bindTooltip(pinLabels?.[index] ?? (index ? "B" : "A"), { permanent: true })
-          .addTo(group);
+          .bindTooltip(label, { permanent: true }).addTo(group);
+        return;
+      }
+
+      const marker = L.marker(point, {
+        icon: L.divIcon({ className: "position-pin", iconSize: [22, 22], iconAnchor: [11, 11] }),
+        draggable: true,
+        autoPan: true,
+        title: "Drag " + label + " pin",
+      }).bindTooltip(label, { permanent: true, offset: [0, -10] }).addTo(group);
+      marker.on("dragend", () => {
+        const { lat, lng } = marker.getLatLng();
+        marker.setLatLng(point);
+        movePin(index, [lat, lng]);
+      });
     });
     return () => {
       group.remove();
     };
-  }, [citywide, east, pins, route, pinLabels]);
+  }, [citywide, draggablePins, east, pins, route, pinLabels]);
 
   useEffect(() => {
     const map = instance.current;

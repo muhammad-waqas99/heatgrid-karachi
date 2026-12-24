@@ -22,6 +22,12 @@ try {
     create function realtime.send(payload jsonb, event text, topic text, private boolean)
     returns void language sql
     as $$ insert into realtime.test_broadcasts values ($1, $2, $3, $4) $$;
+    create schema storage;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, metadata jsonb, unique(bucket_id, name));
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to anon, authenticated;
+    grant select, insert, delete on storage.objects to anon, authenticated;
     create publication supabase_realtime;
     alter default privileges in schema public grant all on tables to anon, authenticated;
   `);
@@ -52,6 +58,9 @@ select set_config('heatgrid.demo_admin_id', '82000000-0000-4000-8000-00000000000
   `);
   await database.exec(seed);
   await database.exec(seed);
+  const stockSeed = await readFile(new URL("../../supabase/seed-stock.sql", import.meta.url), "utf8");
+  await database.exec(stockSeed);
+  await database.exec(stockSeed);
   const publicReadSuite = "public-reads.sql";
   await database.exec(await readFile(new URL(publicReadSuite, import.meta.url), "utf8"));
   console.log(`Passed ${publicReadSuite}`);

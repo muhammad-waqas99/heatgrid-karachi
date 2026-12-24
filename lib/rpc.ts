@@ -112,6 +112,15 @@ export type AttachEvidenceRequest = {
 } & ({ kind: "before"; eventId?: never } | { kind: "after"; eventId: Uuid });
 
 export interface RpcContracts {
+  submit_relief_request: { Args: SqlFields<Coordinates & { id: Uuid; kind: string; description: string }>; Returns: Uuid };
+  save_station_details: {
+    Args: { id: Uuid; version: number | null; name: string | null; kind: string | null; area: string | null; address: string | null; hours: string; lat: number | null; lng: number | null };
+    Returns: number;
+  };
+  save_station_occupancy: { Args: { station_id: Uuid; capacity: number; occupancy: number }; Returns: null };
+  manage_cleanup_task: { Args: { id: Uuid; event_id: Uuid; action: "add" | "complete" | "reopen"; title?: string }; Returns: null };
+  configure_inventory: { Args: { station_id: Uuid; item: StockItem; initial_qty: number; low_qty: number; next_supply_at: Timestamp | null }; Returns: null };
+  assign_operator: { Args: { user_id: Uuid; station_id: Uuid }; Returns: null };
   get_city_layers: { Args: SqlFields<CityLayerFilters>; Returns: CityLayers };
   submit_report: { Args: SqlFields<SubmitReportRequest>; Returns: SqlFields<PrivateWasteReport> };
   review_report: { Args: SqlFields<ReviewReportRequest>; Returns: SqlFields<ReviewReportResponse> };

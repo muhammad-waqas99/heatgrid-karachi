@@ -1,0 +1,78 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { getCoverage } from "@/lib/engine/coverage";
+import { hasRecentReliefSync } from "@/lib/engine/freshness";
+import type { PlanningZone } from "@/lib/database.types";
+import { createDevelopmentFixtures } from "@/lib/fixtures/development";
+import { getPlanningZones } from "@/lib/planning";
+import { usePreview } from "./demo/Preview";
+import { metres } from "./demo/fixtures";
+import { DataNotice } from "./DataNotice";
+import { MapLoader } from "./MapLoader";
+
+export function CoveragePanel() {
+  const { live, clock } = usePreview();
+  const [demo] = useState(() => !live ? createDevelopmentFixtures(new Date(clock)) : null);
+  const [zones, setZones] = useState<readonly PlanningZone[]>(demo?.planningZones ?? []);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(demo ? "ready" : "loading");
+  const [attempt, setAttempt] = useState(0);
+  const userId = live?.auth.session.status === "authenticated" ? live.auth.session.profile.userId : null;
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void getPlanningZones().then((result) => {
+      if (!active) return;
+      if (result.ok) setZones(result.data);
+      setStatus(result.ok ? "ready" : "error");
+    });
+    return () => { active = false; };
+  }, [attempt, userId]);
+
+  if (status === "loading") return <DataNotice loading>Loading planning zones…</DataNotice>;
+  if (status === "error") return (
+    <DataNotice error retry={() => { setStatus("loading"); setAttempt((value) => value + 1); }}>
+      Planning zones could not be loaded.
+    </DataNotice>
+  );
+
+  const snapshot = live?.data.relief.data ?? demo?.relief;
+  const syncedAt = live ? live.data.sync.lastSyncedAt : demo?.relief.asOf ?? null;
+  if (live && (!snapshot || !hasRecentReliefSync(syncedAt, clock) || live.data.sync.connection === "offline")) {
+    return <DataNotice retry={() => void live.refresh()}>Refresh station data before calculating the coverage grid.</DataNotice>;
+  }
+
+  const { cells, candidates } = getCoverage(zones, snapshot?.stations ?? [], demo ? new Date(clock).toISOString() : syncedAt, clock);
+  return (
+    <section className="stack">
+      <h2>Water coverage</h2>
+      <p>Simulated 500 m cells. Distances are straight-line estimates to confirmed water stations.</p>
+      {cells.length ? <MapLoader items={[]} cells={cells} /> : <p>No planning zones available.</p>}
+      <ul className="row wrap" aria-label="Coverage legend">
+        <li>Good · up to 500 m</li>
+        <li>Limited · over 500 m to 1 km</li>
+        <li>Shortage · over 1 km or no confirmed station</li>
+      </ul>
+      <details>
+        <summary>Coverage by zone</summary>
+        <ul>
+          {cells.map(({ zone, classification, nearestM }) => (
+            <li key={zone.id}>{zone.id} · {classification} · {nearestM === null ? "No confirmed station" : metres(nearestM)}</li>
+          ))}
+        </ul>
+      </details>
+      <h2>Candidate water stations</h2>
+      <p>Each score ranks potential locations for field review. The input factors use demo data.</p>
+      {!candidates.length && <p>No screened candidate</p>}
+      {candidates.map(({ id, siteName, score, contributions, nearestM }) => (
+        <article className="entry" key={id}>
+          <h3>{siteName} · {score.toFixed(1)} / 100</h3>
+          <p>Suggested facility · Water point</p>
+          <p>Nearest confirmed station · {nearestM === null ? "None in dataset" : metres(nearestM)}</p>
+          <small>Population {contributions.population.toFixed(1)} · Gap {contributions.gap} · Activity {contributions.activity.toFixed(1)} · Demand {contributions.demand.toFixed(1)}</small>
+        </article>
+      ))}
+    </section>
+  );
+}

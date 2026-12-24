@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Phone, TriangleAlert, Sun, Thermometer } from "lucide-react";
 import { ScreenHeading } from "@/components/ScreenHeading";
 
+import { Forecast } from "@/components/Forecast";
+
 export const metadata = { title: "Heat safety guide" };
 
 export default function SafetyPage() {
@@ -58,6 +60,7 @@ export default function SafetyPage() {
           </Link>
         </section>
       </div>
+      <Forecast />
     </>
   );
 }

@@ -6,6 +6,12 @@ import { confirmStation } from "@/lib/relief";
 import { stationStatuses, type StationResources } from "@/lib/types";
 import { useActionId, useMutation } from "./useMutation";
 import { DataNotice } from "./DataNotice";
+import { StockPanel } from "./StockPanel";
+import { Forecast } from "./Forecast";
+import { CleanupChecklist } from "./CleanupChecklist";
+import { CoveragePanel } from "./CoveragePanel";
+import { StationDetailsForm, StationOccupancy, OperatorAssignments, PartnerDirectory } from "./StationAdministration";
+import { ReliefRequestQueue } from "./CitizenTools";
 import { Analytics, Resources } from "./Charts";
 import { Count, useEntrance } from "./Motion";
 import { useRef, useState, type FormEvent } from "react";
@@ -165,6 +171,13 @@ export function Operator() {
           {saved && <p role="status">Updated in this demo. The map now reflects this check.</p>}
         </form>
       </div>
+      {live && camp.record && (
+        <div className="split mt-4">
+          <StationDetailsForm station={camp.record} />
+          <StationOccupancy key={camp.id} stationId={camp.id} />
+        </div>
+      )}
+      {live && <StockPanel stationId={camp.id} />}
     </>
   );
 }
@@ -174,6 +187,7 @@ function Schedule({ report }: { report: Report }) {
   const actionId = useActionId();
   const mutation = useMutation();
   const [error, setError] = useState("");
+  const [startTime, setStartTime] = useState("");
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -242,12 +256,13 @@ function Schedule({ report }: { report: Report }) {
         </label>
         <label className="field">
           Starts in Karachi
-          <input type="datetime-local" name="start" required />
+          <input type="datetime-local" name="start" required onChange={(event) => setStartTime(event.target.value)} />
         </label>
         <label className="field">
           Ends in Karachi
           <input type="datetime-local" name="end" required />
         </label>
+        {live && startTime && <Forecast startsAt={startTime + ":00+05:00"} />}
         <label className="field">
           Volunteer capacity
           <input type="number" name="capacity" min="1" step="1" required />
@@ -395,6 +410,7 @@ function ManageEvents() {
             {event.status} · {stamp(event.start)} · {event.count} of {event.capacity} joined
           </p>
           {live && <Roster id={event.id} />}
+          {live && <details><summary>Crew checklist</summary><CleanupChecklist eventId={event.id} admin active={event.status === "Scheduled"} /></details>}
           {event.status === "Scheduled" && (!live || event.version !== undefined) && (
             <form
               className="stack"
@@ -445,10 +461,30 @@ export function Admin() {
   const open = camps.filter((camp) => camp.open).length;
   const hasSnapshot =
     !live || Boolean(live.admin.data && live.data.relief.data && live.data.publicLayers.data);
+  function downloadSummary() {
+    const rows = [
+      ["Metric", "Count"],
+      ["Stations", camps.length],
+      ["Open stations", open],
+      ["Pending reports", pending],
+      ["Verified reports", issues.filter((item) => item.status === "Verified").length],
+      ["Resolved reports", issues.filter((item) => item.status === "Resolved").length],
+      ["Scheduled cleanups", scheduled],
+      ["Completed cleanups", events.filter((event) => event.status === "Completed").length],
+    ];
+    const url = URL.createObjectURL(new Blob([rows.map((row) => row.join(",")).join("\n")], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "heatgrid-city-summary.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   const visible = camps.filter((camp) => !stale || (camp.age !== null && camp.age >= 60));
   return (
     <>
       <ScreenHeading section="Admin" title="Karachi operations" />
+      {live && hasSnapshot && <button className="plain" onClick={downloadSummary}>Download city summary</button>}
       {hasSnapshot && (
         <div className="overview">
           <span>
@@ -466,7 +502,7 @@ export function Admin() {
         </div>
       )}
       <div className="tabs">
-        {["Stations", "Reports", "Cleanups"].map((name) => (
+        {[...["Stations", "Reports", "Cleanups", "Coverage", "Stock"], ...(live ? ["Requests", "Operators", "Partners"] : [])].map((name) => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
             {name}
           </button>
@@ -474,11 +510,16 @@ export function Admin() {
       </div>
       <div className="dashboard" ref={dashboard}>
         <aside className="analytics" aria-label={tab + " analytics"}>
-          {hasSnapshot && <Analytics tab={tab} />}
+          {hasSnapshot && ["Stations", "Reports", "Cleanups"].includes(tab) && <Analytics tab={tab} />}
         </aside>
         <div className="records">
           {tab === "Reports" && <Moderation />}
           {tab === "Cleanups" && <ManageEvents />}
+          {tab === "Coverage" && <CoveragePanel />}
+          {tab === "Stock" && <StockPanel />}
+          {tab === "Requests" && <ReliefRequestQueue />}
+          {tab === "Operators" && <OperatorAssignments />}
+          {tab === "Partners" && <PartnerDirectory />}
           {tab === "Stations" && (
             <section className="stack">
               <div className="row between wrap">
@@ -492,6 +533,7 @@ export function Admin() {
                   Stale checks only
                 </label>
               </div>
+              {live && <StationDetailsForm admin />}
               {!visible.length && (!live || live.data.relief.status === "ready") && (
                 <p>{stale ? "No stale checks." : "No stations available."}</p>
               )}
@@ -510,6 +552,7 @@ export function Admin() {
                         " · Shade " +
                         resourceLabel(camp.shade)}
                   </p>
+                  {live && camp.record && <StationDetailsForm station={camp.record} admin />}
                 </article>
               ))}
             </section>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { getTripRoute } from "@/lib/routing";
+import type { RouteResponse } from "@/lib/types";
 import { usePreview } from "./demo/Preview";
 import { available, checkLabel, distance, inKarachi, metres, type Point } from "./demo/fixtures";
 import { Locate, Weather } from "./Shared";
@@ -11,23 +13,27 @@ import { ReminderControls } from "./Reminder";
 import { developmentSampleTrip } from "@/lib/fixtures/development";
 import { getRouteProximity } from "@/lib/engine/trip";
 
-const { route, name: sampleName } = developmentSampleTrip;
-const sample = route.geometry.coordinates.map(([lng, lat]): Point => [lat, lng]);
+const { route: sampleRoute, name: sampleName } = developmentSampleTrip;
+const sample = sampleRoute.geometry.coordinates.map(([lng, lat]): Point => [lat, lng]);
 
-export function TripPlanner() {
-  const { destination, camps } = usePreview();
+export function TripPlanner({ routingConfigured }: { routingConfigured: boolean }) {
+  const { destination, camps, weather } = usePreview();
   const [from, setFrom] = useState<Point>();
   const [to, setTo] = useState(destination?.point);
   const [target, setTarget] = useState("Start");
   const [mode, setMode] = useState("Walk");
   const [rider, setRider] = useState(false);
-  const [example, setExample] = useState(false);
+  const [route, setRoute] = useState<RouteResponse>();
+  const [loading, setLoading] = useState(false);
+  const routeRequest = useRef(0);
+  const example = route?.source === "demo";
+  const line = useMemo(() => route?.geometry.coordinates.map(([lng, lat]): Point => [lat, lng]), [route]);
   const [error, setError] = useState("");
   const stops = camps
     .filter((camp) => camp.water === true && available(camp))
     .flatMap((camp) => {
       const [lat, lng] = camp.point;
-      const proximity = getRouteProximity({ lat, lng }, route.geometry.coordinates);
+      const proximity = route && getRouteProximity({ lat, lng }, route.geometry.coordinates);
       return proximity && proximity.offsetM <= 300 ? [{ camp, ...proximity }] : [];
     })
     .sort((a, b) =>
@@ -36,17 +42,40 @@ export function TripPlanner() {
     .slice(0, 3);
   const pins = [from, to].filter((point): point is Point => !!point);
 
-  function pick(point: Point) {
+  function clearRoute() {
+    routeRequest.current += 1;
+    setLoading(false);
+    setRoute(undefined);
+  }
+
+  async function plan() {
+    if (!from || !to || loading) return;
+    const request = ++routeRequest.current;
+    setError("");
+    setRoute(undefined);
+    setLoading(true);
+    const result = await getTripRoute({
+      from: [from[1], from[0]],
+      to: [to[1], to[0]],
+      mode: mode === "Road" ? "road" : "walk",
+    });
+    if (request !== routeRequest.current) return;
+    setLoading(false);
+    if (result.ok) setRoute(result.data);
+    else setError(result.error.message);
+  }
+
+  function pick(point: Point, field = target, edit = false) {
     if (!inKarachi(point)) return setError("Choose a point in the Karachi demo area.");
-    const other = example ? undefined : target === "Start" ? to : from;
+    const other = example && !edit ? undefined : field === "Start" ? to : from;
     if (other && distance(other, point) < 1) return setError("Choose two different points.");
-    if (example) {
+    if (example && !edit) {
       setFrom(undefined);
       setTo(undefined);
     }
-    setExample(false);
+    clearRoute();
     setError("");
-    if (target === "Start") {
+    if (field === "Start") {
       setFrom(point);
       setTarget("Destination");
     } else setTo(point);
@@ -56,12 +85,13 @@ export function TripPlanner() {
     return camps.find((camp) => distance(point, camp.point) < 1)?.name ?? "Custom pin";
   }
   function loadSample() {
+    clearRoute();
     setFrom(sample[0]);
     setTo(sample[sample.length - 1]);
     setError("");
     setMode("Walk");
     setRider(false);
-    setExample(true);
+    setRoute(sampleRoute);
   }
 
   return (
@@ -76,11 +106,8 @@ export function TripPlanner() {
                 aria-pressed={mode === value}
                 onClick={() => {
                   setMode(value);
-                  if (value === "Road" && example) {
-                    setExample(false);
-                    setFrom(undefined);
-                    setTo(undefined);
-                  }
+                  clearRoute();
+                  setError("");
                   setRider(false);
                 }}
               >
@@ -104,6 +131,7 @@ export function TripPlanner() {
             >
               <span>{field}</span>
               <strong>{name(index ? to : from)}</strong>
+              {(index ? to : from)?.map((value) => value.toFixed(6)).join(", ")}
             </button>
           ))}
           <label className="field">
@@ -131,11 +159,17 @@ export function TripPlanner() {
               {mode === "Road" ? "Car profile" : "Walking profile"}
             </p>
           )}
-          <p>
-            Live routing is offline. Load the {sampleName} to replace both pins with a fixed
-            example.
-          </p>
-          <button className="btn" onClick={loadSample}>
+          {routingConfigured ? (
+            <>
+              <small>The selected pins are sent to OpenRouteService when you request a route.</small>
+              <button className="btn" disabled={!from || !to || loading} onClick={() => void plan()}>
+                {loading ? "Finding route…" : "Find route"}
+              </button>
+            </>
+          ) : (
+            <p>Live routing is unavailable here. The {sampleName} uses fixed example pins.</p>
+          )}
+          <button className="btn outline" onClick={loadSample}>
             Load sample trip
           </button>
           {rider && (
@@ -143,6 +177,9 @@ export function TripPlanner() {
               Stop before using your phone. Choose a water break reminder for the ride.
             </p>
           )}
+          <p>Carry drinking water and plan stops in shade. Take breaks before you feel exhausted.</p>
+          {weather?.band && !weather.isStale && ["danger", "extreme_danger"].includes(weather.band) &&
+            <p className="caution p-3">High modeled heat stress. Consider rescheduling strenuous outdoor activity.</p>}
           <ReminderControls />
         </section>
         <section className="stack">
@@ -150,27 +187,28 @@ export function TripPlanner() {
           <MapLoader
             east={!example}
             citywide
-            items={example ? stops.map(({ camp }) => ({ ...camp, layer: "Water" })) : []}
-            route={example ? sample : undefined}
+            items={stops.map(({ camp }) => ({ ...camp, layer: "Water" }))}
+            route={line}
             pins={pins}
             pinLabels={from ? ["A", "B"] : ["B"]}
             focus={to ?? from}
             onPin={pick}
+            onPinMove={(index, point) => pick(point, index === 0 && from ? "Start" : "Destination", true)}
           />
-          {example && (
+          {route && (
             <>
-              <h2>Sample water stops</h2>
+              <h2>{example ? "Sample water stops" : "Water stops near the route"}</h2>
               <p>
                 {route.attribution} · {metres(route.distanceM)} · About{" "}
-                {Math.round(route.durationS / 60)} minutes. Street access and detours are
+                {Math.round(route.durationS / 60)} minutes · {route.profile === "driving-car" ? "Car-based road estimate" : "Walking estimate"}. Street access and detours are
                 unverified.
               </p>
-              {!stops.length && <p>No confirmed stops on this sample.</p>}
-              {stops.map(({ camp, offsetM }) => (
+              {!stops.length && <p>No confirmed stops near this route.</p>}
+              {stops.map(({ camp, offsetM, distanceAlongM }) => (
                 <div key={camp.id} className="entry">
                   <h3>{camp.name}</h3>
                   <small>
-                    {metres(offsetM)} from the sample line · {checkLabel(camp)}
+                    {metres(distanceAlongM)} along route · {metres(offsetM)} from the line · {checkLabel(camp)}
                     {camp.record?.isDemo && " · Demo station"}
                   </small>
                 </div>

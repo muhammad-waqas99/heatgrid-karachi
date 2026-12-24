@@ -135,6 +135,8 @@ export interface WeatherSnapshot {
   band: "below_threshold" | "caution" | "extreme_caution" | "danger" | "extreme_danger" | null;
   source: "open-meteo" | "demo";
   isStale?: boolean;
+  hourly?: readonly { at: Timestamp; tempC: number; rhPct: number | null; feelsC: number | null }[];
+  daily?: readonly { at: Timestamp; minC: number; maxC: number }[];
 }
 
 export type RouteMode = "walk" | "road";

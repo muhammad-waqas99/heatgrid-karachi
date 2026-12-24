@@ -7,6 +7,9 @@ requestUrl.search = new URLSearchParams({
   latitude: "24.8607",
   longitude: "67.0011",
   current: "temperature_2m,relative_humidity_2m,apparent_temperature",
+  hourly: "temperature_2m,relative_humidity_2m,apparent_temperature",
+  daily: "temperature_2m_min,temperature_2m_max",
+  forecast_days: "4",
   timezone: "Asia/Karachi",
   timeformat: "unixtime",
 }).toString();
@@ -26,6 +29,36 @@ const quotaExceeded = {
 
 function parseMeasurement(value: unknown, min: number, max: number): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? value : null;
+}
+
+function readSeries(value: unknown): Record<string, unknown[]> {
+  if (!value || typeof value !== "object") return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1])));
+}
+
+function parseHourly(value: unknown): NonNullable<WeatherSnapshot["hourly"]> {
+  const series = readSeries(value);
+  return (series.time ?? []).slice(0, 96).flatMap((time, index) => {
+    const seconds = parseMeasurement(time, 0, 8.64e12);
+    const tempC = parseMeasurement(series.temperature_2m?.[index], -90, 60);
+    if (seconds === null || tempC === null) return [];
+    return [{
+      at: new Date(seconds * 1000).toISOString(), tempC,
+      rhPct: parseMeasurement(series.relative_humidity_2m?.[index], 0, 100),
+      feelsC: parseMeasurement(series.apparent_temperature?.[index], -120, 120),
+    }];
+  });
+}
+
+function parseDaily(value: unknown): NonNullable<WeatherSnapshot["daily"]> {
+  const series = readSeries(value);
+  return (series.time ?? []).slice(0, 4).flatMap((time, index) => {
+    const seconds = parseMeasurement(time, 0, 8.64e12);
+    const minC = parseMeasurement(series.temperature_2m_min?.[index], -90, 60);
+    const maxC = parseMeasurement(series.temperature_2m_max?.[index], -90, 60);
+    if (seconds === null || minC === null || maxC === null || minC > maxC) return [];
+    return [{ at: new Date(seconds * 1000).toISOString(), minC, maxC }];
+  });
 }
 
 function parseObservation(payload: unknown, fetchedAt: number): WeatherSnapshot | null {
@@ -50,6 +83,8 @@ function parseObservation(payload: unknown, fetchedAt: number): WeatherSnapshot 
     heatIndexC: heat?.heatIndexC ?? null,
     band: heat?.band ?? null,
     source: "open-meteo",
+    hourly: parseHourly("hourly" in payload ? payload.hourly : null),
+    daily: parseDaily("daily" in payload ? payload.daily : null),
   };
 }
 

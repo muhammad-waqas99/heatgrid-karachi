@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { CoverageCell } from "@/lib/engine/coverage";
 import type { Layer, Place, Point } from "./demo/fixtures";
 
 export interface MapItem extends Place {
@@ -10,6 +11,7 @@ export interface MapItem extends Place {
 
 export interface MapProps {
   east?: boolean;
+  cells?: readonly CoverageCell[];
   citywide?: boolean;
   recenter?: number;
   items: MapItem[];
@@ -20,6 +22,7 @@ export interface MapProps {
   route?: Point[];
   onSelect?: (id: string) => void;
   onPin?: (point: Point) => void;
+  onPinMove?: (index: number, point: Point) => void;
 }
 
 export const MapLoader = dynamic<MapProps>(() => import("./ReliefMap"), {

@@ -381,6 +381,7 @@ export function CityMap() {
           pins={origin ? [origin] : undefined}
           onSelect={picking ? undefined : choose}
           onPin={picking ? pick : undefined}
+          onPinMove={(_, point) => pick(point)}
         />
         <div className="map-tools">
           <Locate onPoint={pick} />

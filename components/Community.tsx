@@ -9,10 +9,14 @@ import Link from "next/link";
 import { CalendarDays, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePreview, type LiveWorkspace } from "./demo/Preview";
-import { available, checkLabel, distance, metres, stamp, type Cleanup, type Station } from "./demo/fixtures";
+import { available, checkLabel, distance, metres, stamp, type Cleanup, type Point, type Station } from "./demo/fixtures";
 import { ScreenHeading } from "./ScreenHeading";
 import { MapLoader } from "./MapLoader";
-import { Weather } from "./Shared";
+import { Locate, Weather } from "./Shared";
+import { CitizenTools, ReportTimeline } from "./CitizenTools";
+import { Forecast } from "./Forecast";
+import { CleanupChecklist } from "./CleanupChecklist";
+import { EvidencePanel } from "./EvidencePanel";
 
 function getNearbyCamps(event: Cleanup, camps: Station[], clock: number, live?: LiveWorkspace) {
   if (live) {
@@ -60,11 +64,13 @@ function EventRow({ event }: { event: Cleanup }) {
 export function EventList() {
   const { events, camps, clock, live } = usePreview();
   const [upcoming, setUpcoming] = useState(true);
+  const [origin, setOrigin] = useState<Point>();
   const filtered = events
     .filter((event) => !upcoming || event.status === "Scheduled")
     .sort(
       (a, b) =>
         Number(b.status === "Scheduled") - Number(a.status === "Scheduled") ||
+        (origin ? distance(origin, a.point) - distance(origin, b.point) : 0) ||
         Date.parse(a.start) - Date.parse(b.start),
     );
   return (
@@ -72,6 +78,10 @@ export function EventList() {
       <ScreenHeading section="Community Action" title="Community cleanups" />
       <div className="split event-list">
         <section>
+          <div className="row wrap mb-4">
+            <Locate onPoint={setOrigin} />
+            {origin && <button className="plain" onClick={() => setOrigin(undefined)}>Clear nearest sort</button>}
+          </div>
           <label className="row mb-4">
             <input
               type="checkbox"
@@ -86,6 +96,7 @@ export function EventList() {
           {filtered.map((event) => (
             <div key={event.id} className="mb-4">
               <EventRow event={event} />
+              {origin && <p>{metres(distance(origin, event.point))} away</p>}
               <small>
                 {getNearbyCamps(event, camps, clock, live).length > 0
                   ? "Relief within 1 km"
@@ -154,6 +165,15 @@ export function ReportDetails({ id }: { id: string }) {
             {report.isDemo && " · Demo report"}
           </p>
           {privateView && <p>{report.description}</p>}
+          {privateView && live?.auth.session.status === "authenticated" && (
+            <div className="stack" key={live.auth.session.profile.userId + id}>
+              <ReportTimeline reportId={id} />
+              <EvidencePanel reportId={id}
+                canUploadBefore={workspace === "Citizen" && Boolean(report.own) && ["Pending", "Verified", "Scheduled"].includes(report.status)}
+                completedEventId={workspace === "Admin" && event?.status === "Completed" ? event.id : undefined}
+            />
+            </div>
+          )}
           <small>
             Reported {stamp(report.created)}
             <br />
@@ -262,7 +282,9 @@ export function EventDetails({ id }: { id: string }) {
           <Link className="text-link" href={"/reports/" + event.report}>
             View linked report
           </Link>
+          {live && workspace === "Citizen" && event.joined && <CleanupChecklist eventId={id} active={event.status === "Scheduled"} />}
           <Weather />
+          {event.status === "Scheduled" && <Forecast startsAt={event.start} />}
           <small>Check local conditions before setting out.</small>
         </div>
         <section className="stack">
@@ -301,6 +323,7 @@ export function Activity() {
   const { issues, events, live } = usePreview();
   const reports = issues.filter((item) => item.own);
   const joined = events.filter((item) => item.joined);
+  const withdrawals = live?.data.ownActivity?.data?.memberships.filter((item) => item.state === "withdrawn") ?? [];
   return (
     <>
       <ScreenHeading section="Citizen" title="My activity" />
@@ -344,8 +367,19 @@ export function Activity() {
           {joined.map((item) => (
             <EventRow key={item.id} event={item} />
           ))}
+          {withdrawals.length > 0 && (
+            <details className="entry">
+              <summary>Withdrawn cleanup registrations</summary>
+              <ul>{withdrawals.map(({ event, updatedAt }) => (
+                <li key={event.id}><Link className="text-link" href={"/cleanups/" + event.id}>{event.title}</Link> · {stamp(updatedAt)}</li>
+              ))}</ul>
+            </details>
+          )}
         </section>
       </div>
+      {live?.auth.session.status === "authenticated" && (
+        <CitizenTools key={live.auth.session.profile.userId} userId={live.auth.session.profile.userId} />
+      )}
     </>
   );
 }

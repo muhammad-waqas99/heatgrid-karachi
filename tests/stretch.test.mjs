@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import test from "node:test";
+
+const backend = new URL("../lib/", import.meta.url).href;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (context.parentURL?.startsWith(backend) && specifier.startsWith(".") && !/\.\w+$/.test(specifier)) {
+      return nextResolve(specifier + ".ts", context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+test("route requests accept distinct Karachi pins and block cross-site and oversized requests", async () => {
+  const { readRouteRequest } = await import("../lib/server/routing.ts");
+  const body = { from: [67.03, 24.86], to: [67.07, 24.91], mode: "walk" };
+  const request = (value, headers) => new Request("https://heatgrid.test/api/route", {
+    method: "POST", headers: { "Content-Type":"application/json", ...headers }, body: JSON.stringify(value),
+  });
+  assert.deepEqual(await readRouteRequest(request(body)), { ok: true, data: body });
+  for (const value of [{ ...body, to: body.from }, { ...body, from: [24.86, 67.03] }, { ...body, unused: "x".repeat(2200) }]) {
+    assert.equal((await readRouteRequest(request(value))).error?.status, 400);
+  }
+  assert.equal((await readRouteRequest(request(body, { origin: "https://other.test" }))).error?.status, 403);
+});
+
+test("route adapter uses the fixed road endpoint and preserves fallback errors", async () => {
+  const { createRouteProvider } = await import("../lib/server/routing.ts");
+  const input = { from: [67.03, 24.86], to: [67.07, 24.91], mode: "road" };
+  const getRoute = createRouteProvider(() => "test_key", async (url, init) => {
+    assert.equal(url, "https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson");
+    assert.deepEqual(JSON.parse(init.body), { coordinates: [input.from, input.to], instructions: false });
+    return Response.json({ features: [
+      { geometry: { type:"LineString", coordinates:[input.from, input.to] }, properties:{ summary:{ distance:4567, duration:543 } } },
+    ] });
+  });
+  assert.equal((await getRoute(input)).data?.distanceM, 4567);
+  assert.equal((await createRouteProvider(() => undefined)(input)).error?.status, 503);
+  assert.equal((await createRouteProvider(() => "test_key", async () => new Response(null, {status:429}))(input)).error?.status, 429);
+});
+
+test("PDF stock example yields 70 litres per hour and an 80 litre shortfall", async () => {
+  const { getStockForecast } = await import("../lib/engine/stock.ts");
+  const now = Date.parse("2026-12-24T10:00:00Z");
+  const inventory = { stationId:"camp", item:"water_l", qty:200, lowQty:40, trackedSince:"2026-12-24T07:00:00Z", nextSupplyAt:"2026-12-24T14:00:00Z" };
+  const use = { stationId:"camp", item:"water_l", kind:"usage", delta:-70 };
+  const movements = [{ ...use, at:"2026-12-24T08:30:00Z" }, { ...use, at:"2026-12-24T09:30:00Z" }];
+  const forecast = getStockForecast(inventory, movements, now);
+  assert.equal(forecast.rate, 70);
+  assert.equal(forecast.shortfall, 80);
+  assert.equal(forecast.runwayH, 200 / 70);
+  assert.equal(getStockForecast(inventory, movements.slice(0, 1), now).shortfall, null);
+  assert.equal(getStockForecast({ ...inventory, nextSupplyAt:null }, movements, now).shortfall, null);
+});
+
+test("coverage thresholds use eligible stations and rank the PDF candidate by 86.5 points", async () => {
+  const { getCoverage } = await import("../lib/engine/coverage.ts");
+  const time = "2026-12-24T10:00:00Z";
+  const now = Date.parse(time);
+  const zone = { id:"zone", centerLat:24.86, centerLng:67.03, eligible:true, pop:85, activity:80, demand:75, siteName:"A", siteLat:24.86, siteLng:67.03 };
+  const freshWater = { status:"open", water:true, checkedAt:time, lat:24.861, lng:67.03 };
+  assert.equal(getCoverage([zone], [freshWater], time, now).cells[0].classification, "good");
+  assert.equal(getCoverage([zone], [{ ...freshWater, lat:24.867 }], time, now).cells[0].classification, "limited");
+  const result = getCoverage([zone], [{ ...freshWater, status:"closed" }], time, now);
+  assert.equal(result.cells[0].classification, "shortage");
+  assert.equal(result.candidates[0].score, 86.5);
+});
+
+test("Karachi forecasts validate partial hourly and daily models alongside current conditions", async () => {
+  const { createWeatherReader } = await import("../lib/server/weather.ts");
+  const observed = Date.parse("2026-12-24T10:00:00.000Z");
+  const second = observed / 1000;
+  const fetchWeather = async (url) => {
+    assert.equal(new URL(url).searchParams.get("forecast_days"), "4");
+    return Response.json({
+      current: { time: second, temperature_2m: 35, relative_humidity_2m: 55 },
+      hourly: { time: [second, second + 3600, "bad"], temperature_2m: [35, 36, 38], relative_humidity_2m: [55, 121] },
+      daily: { time: [second, second + 86400], temperature_2m_min: [24, 39], temperature_2m_max: [36, 35] },
+    });
+  };
+  const result = await createWeatherReader(fetchWeather, () => observed)();
+  assert.equal(result.data?.tempC, 35);
+  assert.deepEqual(result.data?.hourly?.map(({ rhPct }) => rhPct), [55, null]);
+  assert.deepEqual(result.data?.daily?.map(({ minC, maxC }) => [minC, maxC]), [[24, 36]]);
+});

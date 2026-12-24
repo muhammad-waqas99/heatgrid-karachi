@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { DatabaseRows } from "./database.types";
+import type { DatabaseRows, OperationsWrites } from "./database.types";
 import type { RpcContracts } from "./rpc";
 
 type SupabaseDatabase = {
@@ -7,8 +7,8 @@ type SupabaseDatabase = {
     Tables: {
       [Table in keyof DatabaseRows]: {
         Row: DatabaseRows[Table];
-        Insert: never;
-        Update: never;
+        Insert: Table extends keyof OperationsWrites ? OperationsWrites[Table]["Insert"] : never;
+        Update: Table extends keyof OperationsWrites ? OperationsWrites[Table]["Update"] : never;
         Relationships: [];
       };
     };

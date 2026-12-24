@@ -24,12 +24,12 @@ begin
 
   if exists (
     select 1 from pg_catalog.pg_publication_tables
-    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename <> 'stations'
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename not in ('stations', 'inventory', 'restocks')
   ) or not exists (
     select 1 from pg_catalog.pg_publication_tables
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'stations'
   ) then
-    raise exception 'The Realtime publication does not match the public station scope';
+    raise exception 'The Realtime publication includes a table outside the station and staff stock scope';
   end if;
 end
 $$;
@@ -117,7 +117,7 @@ select pg_catalog.set_config('request.jwt.claims', '{"sub":"80000000-0000-4000-8
 
 do $$
 begin
-  if (select count(*) from public.profiles) <> 1
+  if (select count(*) from public.profiles) <> 2
     or (select count(*) from public.inventory where station_id in ('80000000-0000-4000-8000-000000000010', '80000000-0000-4000-8000-000000000011')) <> 2
     or (select count(*) from public.waste_reports where id in ('80000000-0000-4000-8000-000000000020', '80000000-0000-4000-8000-000000000021')) <> 2
     or pg_catalog.has_table_privilege(current_user, 'public.stations', 'UPDATE') then

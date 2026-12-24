@@ -24,6 +24,7 @@ export type SqlCompatibilityChecks = [
   Assert<Exact<keyof DatabaseRows,
     | "profiles" | "stations" | "inventory" | "movements" | "restocks" | "zones"
     | "waste_reports" | "cleanup_events" | "cleanup_participants" | "report_evidence"
+    | "report_status_history" | "citizen_settings" | "relief_requests" | "relief_partners" | "station_operations" | "cleanup_tasks"
   >>,
   Assert<Exact<keyof RpcContracts["submit_report"]["Args"],
     "id" | "category" | "severity" | "description" | "lat" | "lng" | "station_id"

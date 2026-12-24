@@ -11,7 +11,7 @@ export function Locate({ onPoint }: { onPoint: (point: Point) => void }) {
   const [busy, setBusy] = useState(false);
   function locate() {
     setError("");
-    if (!navigator.geolocation) return setError("Location unavailable. Pick a point manually.");
+    if (!window.isSecureContext || !navigator.geolocation) return setError("Location unavailable. Pick a point manually.");
     setBusy(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
@@ -25,7 +25,7 @@ export function Locate({ onPoint }: { onPoint: (point: Point) => void }) {
         setBusy(false);
         setError("Location unavailable. Pick a point manually.");
       },
-      { timeout: 8000 },
+      { timeout: 12000, maximumAge: 0, enableHighAccuracy: true },
     );
   }
   return (
@@ -66,8 +66,9 @@ export function Weather() {
           {weather.source === "demo" ? "Sample" : "Open-Meteo"}
           {age === null ? " · Model time unknown" : " · " + age + " min ago"}
           {weather.feelsC === null ? "" : " · Feels like " + weather.feelsC + "°C"}
+          {weather.rhPct === null ? "" : " · Humidity " + weather.rhPct + "%"}
         </small>
-        {age !== null && age >= 0 && age <= 30 && weather.heatIndexC !== null ? (
+        {!weather.isStale && age !== null && age >= 0 && age <= 30 && weather.heatIndexC !== null ? (
           <small>
             Heat index in shade {weather.heatIndexC}°C ·{" "}
             <em>{weather.band?.replaceAll("_", " ")}</em>

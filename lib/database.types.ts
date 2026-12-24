@@ -107,6 +107,62 @@ export type SqlFields<Fields> = {
   [Key in keyof Fields as Key extends string ? SnakeCase<Key> : never]: Fields[Key];
 };
 
+export interface ReportStatusHistory {
+  reportId: Uuid;
+  version: number;
+  status: ReportStatus;
+  changedAt: Timestamp;
+}
+
+export interface CitizenSettings {
+  userId: Uuid;
+  displayName: string;
+  waterBreakMinutes: number;
+}
+
+export interface ReliefRequest {
+  id: Uuid;
+  userId: Uuid;
+  kind: "water_station" | "cooling_shelter" | "resource_shortage";
+  lat: number;
+  lng: number;
+  description: string;
+  state: "pending" | "reviewed" | "closed";
+  createdAt: Timestamp;
+}
+
+export interface ReliefPartner {
+  id: Uuid;
+  name: string;
+  category: "community" | "nonprofit" | "government" | "business";
+  stationId: Uuid | null;
+  active: boolean;
+}
+
+export interface StationOperations {
+  stationId: Uuid;
+  capacity: number;
+  occupancy: number;
+  updatedAt: Timestamp;
+}
+
+export interface CleanupTask {
+  id: Uuid;
+  eventId: Uuid;
+  title: string;
+  completedAt: Timestamp | null;
+  createdAt: Timestamp;
+}
+
+export interface OperationsWrites {
+  citizen_settings: {
+    Insert: Omit<SqlFields<CitizenSettings>, "user_id">;
+    Update: Omit<SqlFields<CitizenSettings>, "user_id">;
+  };
+  relief_requests: { Insert: never; Update: Pick<ReliefRequest, "state"> };
+  relief_partners: { Insert: SqlFields<ReliefPartner>; Update: Omit<SqlFields<ReliefPartner>, "id"> };
+}
+
 export interface DatabaseRows {
   profiles: SqlFields<Profile>;
   stations: SqlFields<PublicStation>;
@@ -118,4 +174,10 @@ export interface DatabaseRows {
   cleanup_events: SqlFields<CleanupEvent>;
   cleanup_participants: SqlFields<CleanupParticipant>;
   report_evidence: SqlFields<ReportEvidence>;
+  report_status_history: SqlFields<ReportStatusHistory>;
+  citizen_settings: SqlFields<CitizenSettings>;
+  relief_requests: SqlFields<ReliefRequest>;
+  relief_partners: SqlFields<ReliefPartner>;
+  station_operations: SqlFields<StationOperations>;
+  cleanup_tasks: SqlFields<CleanupTask>;
 }

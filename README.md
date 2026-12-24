@@ -9,7 +9,7 @@ Run `npm run lint`, `npm run typecheck` and `npm run build` to verify a checkout
 
 ## Foundation and integration
 
-The eleven screens live in `app/`. Shared navigation, the page layout and the Leaflet map live in `components/`. Theme tokens follow the device’s light or dark preference. The approved emblem lives in `public/brand/`.
+The twelve screens live in `app/`. Shared navigation, the page layout and the Leaflet map live in `components/`. Theme tokens follow the device’s light or dark preference. The approved emblem lives in `public/brand/`.
 
 The frontend uses the shared V3 development fixtures for simulated stations, weather, reports and events. Run `node --test tests/contracts.test.mjs` to check them. Preview changes stay in memory until refresh. The account page opens sample workspaces. Configured deployments use password sign-in and the backend’s RLS policies and checked RPCs. The workspace menu includes logout. Public signup is disabled for the V3 pilot.
 
@@ -19,7 +19,7 @@ Trip planning supports manual points, opt-in device location and a separate synt
 
 ## Karachi East map
 
-Discovery and manual trip points use the Karachi East district boundary. New reports use the V3 Karachi prototype bounds. The sample Saddar walk, linked reports, community events and staff workspaces keep citywide coverage.
+The map opens in Karachi East. Discovery, reporting, manual trip points and linked cleanups use the V3 Karachi prototype bounds. The named Saddar route remains available as a labelled sample.
 
 `components/karachiEast.json` contains the exterior ring of [OpenStreetMap relation 16350242](https://www.openstreetmap.org/relation/16350242), converted to Leaflet latitude and longitude pairs from the [Understand Karachi district dataset](https://github.com/huzaifaasim017/understandkarachi/blob/main/public/data/README.md). Boundary data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 

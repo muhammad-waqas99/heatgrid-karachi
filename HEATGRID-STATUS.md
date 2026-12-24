@@ -52,3 +52,18 @@ Baseline audited on `feature/frontend` at `b65260a`. Architecture V3 pp. 1–17 
 1. The agreed Supabase project URL and public publishable key belong in untracked `.env.local`. Seed confirmed citizen, second citizen, operator and admin accounts using the backend setup instructions. These unblock hosted password sign-in, permissions, persisted writes and separate-session Realtime verification. Hosted signup should remain disabled for the pilot.
 2. The route endpoint and server-only ORS key are required for live trip lines. Keep the named sample available for demos and provider failure.
 3. Verify Open-Meteo from the deployment environment and check map tiles on a device. The browser tests used Chrome emulation and exercised tile and location failures.
+
+## Integration branch verification
+
+The integration branch includes both published feature branches. The map opens in Karachi East and accepts records and pins across the V3 demo area. It applies freshness and availability separately, including for unknown resources. Cleanup details use the shared nearest-three and 1 km rules. The labelled trip example now measures distance to line segments and orders eligible stops along the line.
+
+| Check | Result on integration |
+| --- | --- |
+| All 12 UI routes, including the invite-only signup page | Passed local Chrome checks in desktop light and mobile dark. Citywide lookup, theme switching, the named trip, map tile failure and guest safety were exercised. |
+| Station, reporting and cleanup browser journeys | Passed using separate browser contexts and a local test transport connected to the real migrations. Checks covered confirmation and guest refresh, private report and admin verification, event creation, membership, withdrawal, roster, cancellation, completion and logout. |
+| Database authorization, repeat requests and atomic writes | Five PostgreSQL suites passed. A separate native two-connection PostgreSQL run confirmed that a competing last-slot join waited for the lock and returned a capacity conflict. |
+| Automated checks | 19 Node tests, lint, strict type checking and production build passed. |
+| Weather | Local weather handler returned Open-Meteo data. The browser also exercised the service-unavailable display with a controlled 503. |
+| Hosted Supabase and browser sessions | Pending local project settings and credentials for citizen, operator, admin and a second citizen. Hosted sign-in, public/private REST, phase workflows and Realtime require their own run. |
+
+Create an ignored `.env.local` from `.env.example` and enter the authorized project URL and publishable key. Keep the passwords in the approved local credential source or enter them in the browser. Start with `npm ci` and `npm run dev`. An environment without Supabase settings opens the labelled preview.

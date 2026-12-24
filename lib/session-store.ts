@@ -1,8 +1,7 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AuthenticatedSession, SessionState, SignInRequest } from "./auth";
 import type { ContractError, Result } from "./errors";
 import { parseSessionProfile } from "./session-profile";
-import { getSupabaseBrowserClient } from "./supabase";
+import { getSupabaseBrowserClient, type HeatGridClient } from "./supabase";
 import type { Uuid } from "./types";
 
 interface SessionSnapshot {
@@ -56,7 +55,7 @@ function setIdentity(userId: Uuid | null) {
 }
 
 async function readProfile(
-  client: SupabaseClient,
+  client: HeatGridClient,
   userId: Uuid,
 ): Promise<Result<AuthenticatedSession>> {
   try {
@@ -73,7 +72,7 @@ async function readProfile(
   }
 }
 
-function loadProfile(client: SupabaseClient, userId: Uuid) {
+function loadProfile(client: HeatGridClient, userId: Uuid) {
   if (profileRequest) return profileRequest;
 
   const version = identityVersion;

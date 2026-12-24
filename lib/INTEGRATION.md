@@ -2,7 +2,7 @@
 
 ## Phase 1 checkpoint
 
-Import browser-facing types and allowed values from `@/lib/types`. Use the interfaces in `@/hooks/useSession`, `@/hooks/useReliefData` and `@/hooks/useCityData` to type frontend adapters. The runtime session hook and the public city-layer and station confirmation RPCs are available with the Phase 2 migrations. The relief and city data modules currently export hook signatures. See [database and Auth setup](../supabase/README.md).
+Import browser-facing types and allowed values from `@/lib/types`. Use the interfaces in `@/hooks/useSession`, `@/hooks/useReliefData` and `@/hooks/useCityData` to type frontend adapters. The runtime session and relief hooks, public city-layer and station confirmation RPCs, and weather HTTP handler are available. The city data module exports a hook signature for the upcoming community integration. See [database and Auth setup](../supabase/README.md).
 
 For UI development, call `createDevelopmentFixtures(new Date())` from `@/lib/fixtures/development` once per preview session. Pass `city.publicLayers` to the map, `city.citizenActivity` to the citizen preview, and `operator` or `admin` to the corresponding previews. Render `developmentFixtureLabel` alongside preview data. Preview profiles and UUIDs are synthetic. Use `developmentSampleTrip` only for its named preset and fixed pins.
 
@@ -15,6 +15,22 @@ For UI development, call `createDevelopmentFixtures(new Date())` from `@/lib/fix
 | Community list, details and participation | `PublicCleanupEvent`, `CleanupDetail`, `SetParticipationRequest` |
 | Operator assigned station | `OperatorSnapshot`, `ConfirmStationRequest` |
 | Admin moderation and cleanup tools | `AdminCommunitySnapshot`, `ReviewReportRequest`, `CreateCleanupRequest`, `ManageCleanupRequest` |
+
+## Phase 3 Heat Relief wiring
+
+In a client component, import `useReliefData` from `@/hooks/useReliefData`. It provides the public station list, weather, sync state, and an operator confirmation action. For single-station reads and operator setup, import `getStation` and `getAssignedStation` from `@/lib/relief`.
+
+```tsx
+const { relief, weather, sync, nowMs, suggestionsAvailable, refresh, confirmStation } = useReliefData();
+const stations = relief.data?.stations ?? [];
+const nearby = origin ? getNearbyRelief(stations, origin, sync.lastSyncedAt, nowMs) : [];
+```
+
+Import `getNearbyRelief` from `@/lib/engine/geo` and `getStationFreshness` or `getEligibleResources` from `@/lib/engine/freshness`. Use `stations` for the map and fallback list, with freshness calculated from each station's `checkedAt`. Use `nearby` for automatic recommendations and `eligibleFor` to filter water or shade. Pass a manually picked or user-authorized origin as `{ lat, lng }`. The nearby list uses straight-line distance. The map and list can retain last-known rows while `suggestionsAvailable` is false.
+
+Use `getAssignedStation()` to open the operator form. Confirm with `stationId`, `expectedVersion`, `status`, and all five resource flags, including explicit `null` for unknown. Handle `Result` before showing success. The hook refetches stations on success or conflict. On conflict, reload the form's operator snapshot before retrying. Use `sync.connection === "offline"` to disable writes and `sync.lastSyncedAt` to display the last successful refresh.
+
+Read weather from the same hook or `GET /api/weather`. Show `isStale` and the age when supplied. Credit Open-Meteo and label `band` as a calculated shaded index. The handler caches the last successful reading per server instance for 600 seconds and can return it as stale during provider errors. A cold instance returns a structured error if the provider is unavailable. Use the labelled development weather only in an explicit preview.
 
 ## Data and visibility
 

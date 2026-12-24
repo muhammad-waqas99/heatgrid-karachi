@@ -65,4 +65,32 @@ end
 $$;
 
 reset role;
+set local role anon;
+
+do $$
+begin
+  if pg_catalog.has_function_privilege(
+    current_user, 'public.confirm_station(uuid,integer,text,boolean,boolean,boolean,boolean,boolean)', 'EXECUTE'
+  ) then
+    raise exception 'Guest can execute station confirmation';
+  end if;
+end
+$$;
+
+reset role;
+
+set local role authenticated;
+select pg_catalog.set_config('request.jwt.claims', '{}', true);
+
+do $$
+begin
+  begin
+    perform public.confirm_station('81000000-0000-4000-8000-000000000010', 2, 'closed', false, false, false, false, false);
+    raise exception 'A request without an identity confirmed the station';
+  exception when sqlstate 'PT401' then null;
+  end;
+end
+$$;
+
+reset role;
 rollback;

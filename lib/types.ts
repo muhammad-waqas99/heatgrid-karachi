@@ -134,6 +134,7 @@ export interface WeatherSnapshot {
   heatIndexC: number | null;
   band: "below_threshold" | "caution" | "extreme_caution" | "danger" | "extreme_danger" | null;
   source: "open-meteo" | "demo";
+  isStale?: boolean;
 }
 
 export type RouteMode = "walk" | "road";

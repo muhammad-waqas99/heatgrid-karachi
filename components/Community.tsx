@@ -1,0 +1,255 @@
+"use client";
+
+import Link from "next/link";
+import { CalendarDays, MapPin } from "lucide-react";
+import { useEffect, useState } from "react";
+import { usePreview } from "./demo/Preview";
+import { available, checkLabel, distance, metres, stamp, type Cleanup } from "./demo/fixtures";
+import { ScreenHeading } from "./ScreenHeading";
+import { MapLoader } from "./MapLoader";
+import { Weather } from "./Shared";
+
+function EventRow({ event }: { event: Cleanup }) {
+  return (
+    <Link href={"/cleanups/" + event.id} className="entry">
+      <small className="row">
+        <CalendarDays size={17} />
+        {stamp(event.start)}
+      </small>
+      <h3>{event.name}</h3>
+      <p className="row">
+        <MapPin size={17} />
+        {event.area}
+      </p>
+      <p>
+        {event.status} · {event.capacity - event.count} places left
+      </p>
+    </Link>
+  );
+}
+
+export function EventList() {
+  const { events, camps } = usePreview();
+  const [upcoming, setUpcoming] = useState(false);
+  const filtered = events
+    .filter((event) => !upcoming || event.status === "Scheduled")
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  return (
+    <>
+      <ScreenHeading section="Community Action" title="Community cleanups" />
+      <div className="split">
+        <section>
+          <label className="row mb-4">
+            <input
+              type="checkbox"
+              checked={upcoming}
+              onChange={(e) => setUpcoming(e.target.checked)}
+            />
+            Scheduled events only
+          </label>
+          {!filtered.length && <p>No scheduled cleanups.</p>}
+          {filtered.map((event) => (
+            <div key={event.id} className="mb-4">
+              <EventRow event={event} />
+              <small>
+                {camps.some((camp) => available(camp) && distance(camp.point, event.point) <= 1000)
+                  ? "Relief within 1 km"
+                  : "No confirmed nearby point"}
+              </small>
+            </div>
+          ))}
+        </section>
+        <div className="stack">
+          <Weather />
+          <h2>Organizing a cleanup</h2>
+          <p>
+            Report a waste hotspot so a coordinator can review it and schedule a community event.
+          </p>
+          <Link className="btn" href="/reports/new">
+            Report an issue
+          </Link>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Missing({ title }: { title: string }) {
+  return (
+    <>
+      <ScreenHeading title={title} section="Unavailable" />
+      <p>This record is private or unavailable in the current demo.</p>
+      <Link href="/" className="plain">
+        Return to city map
+      </Link>
+    </>
+  );
+}
+
+export function ReportDetails({ id }: { id: string }) {
+  const { issues, events, workspace } = usePreview();
+  const report = issues.find((item) => item.id === id);
+  const event = events.find((item) => item.report === id && item.status !== "Cancelled");
+  const privateView = workspace === "Admin" || (workspace === "Citizen" && report?.own);
+  if (!report || (!privateView && ["Pending", "Rejected"].includes(report.status)))
+    return <Missing title="Report unavailable" />;
+  return (
+    <>
+      <ScreenHeading title={report.name} section="Clean City" />
+      <div className="split">
+        <div className="stack">
+          <h2>{report.area}</h2>
+          <p>
+            {report.status} · {report.severity} severity, reported by citizen
+          </p>
+          {privateView && <p>{report.description}</p>}
+          <small>
+            Reported {stamp(report.created)}
+            <br />
+            Updated {stamp(report.updated)}
+          </small>
+          {event && <EventRow event={event} />}
+          {workspace === "Citizen" && (
+            <Link className="text-link" href="/my-activity">
+              My activity
+            </Link>
+          )}
+        </div>
+        <MapLoader items={[{ ...report, layer: "Waste" }]} focus={report.point} />
+      </div>
+    </>
+  );
+}
+
+export function EventDetails({ id }: { id: string }) {
+  const { events, setEvents, camps, workspace, setWorkspace } = usePreview();
+  const event = events.find((item) => item.id === id);
+  const [now, setNow] = useState<number>();
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const timer = setInterval(update, 10000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!event) return <Missing title="Cleanup unavailable" />;
+  const nearby = camps
+    .filter(available)
+    .map((camp) => ({ camp, offset: distance(camp.point, event.point) }))
+    .filter((item) => item.offset <= 1000)
+    .sort((a, b) => a.offset - b.offset)
+    .slice(0, 3);
+  const open = now && event.status === "Scheduled" && Date.parse(event.start) > now;
+  function toggle() {
+    if (workspace !== "Citizen") return;
+    setEvents((previous) =>
+      previous.map((item) => {
+        if (
+          item.id !== id ||
+          item.status !== "Scheduled" ||
+          Date.parse(item.start) <= Date.now() ||
+          (!item.joined && item.count >= item.capacity)
+        )
+          return item;
+        return { ...item, joined: !item.joined, count: item.count + (item.joined ? -1 : 1) };
+      }),
+    );
+  }
+  return (
+    <>
+      <ScreenHeading section="Community Action" title={event.name} />
+      <div className="split">
+        <div className="stack">
+          <h2>{event.area}</h2>
+          <p>
+            {stamp(event.start)}
+            <br />
+            Until {stamp(event.end)}
+          </p>
+          <p aria-live="polite">
+            {event.status} · {event.count} of {event.capacity} joined
+          </p>
+          {event.summary && <p>{event.summary}</p>}
+          {open &&
+            (workspace === "Citizen" ? (
+              event.joined || event.count < event.capacity ? (
+                <button className="btn" onClick={toggle}>
+                  {event.joined ? "Withdraw from cleanup" : "Join cleanup"}
+                </button>
+              ) : (
+                <p>Event full</p>
+              )
+            ) : (
+              <button className="btn" onClick={() => setWorkspace("Citizen")}>
+                Open citizen preview to join
+              </button>
+            ))}
+          <Link className="text-link" href={"/reports/" + event.report}>
+            View linked report
+          </Link>
+          <Weather />
+          <small>Check local conditions before setting out. Weather shown is a sample.</small>
+        </div>
+        <section className="stack">
+          <MapLoader
+            focus={event.point}
+            items={[
+              { ...event, layer: "Cleanups" },
+              ...nearby.map(({ camp }) => ({
+                ...camp,
+                layer: camp.water ? ("Water" as const) : ("Shade" as const),
+              })),
+            ]}
+          />
+          <h2>Water and shade within 1 km</h2>
+          {!nearby.length && <p>No confirmed nearby point</p>}
+          {nearby.map(({ camp, offset }) => (
+            <div className="entry" key={camp.id}>
+              <h3>{camp.name}</h3>
+              <p>
+                {[camp.water && "Water", camp.shade && "Shade"].filter(Boolean).join(" and ")} ·{" "}
+                {metres(offset)} straight-line
+              </p>
+              <small>{checkLabel(camp)} · Simulated</small>
+            </div>
+          ))}
+        </section>
+      </div>
+    </>
+  );
+}
+
+export function Activity() {
+  const { issues, events } = usePreview();
+  const joined = events.filter((item) => item.joined);
+  return (
+    <>
+      <ScreenHeading section="Citizen" title="My activity" />
+      <div className="split">
+        <section className="stack">
+          <h2>My reports</h2>
+          {issues
+            .filter((item) => item.own)
+            .map((item) => (
+              <Link className="entry" key={item.id} href={"/reports/" + item.id}>
+                <h3>{item.area}</h3>
+                {item.name} · {item.status}
+              </Link>
+            ))}
+          <Link className="btn" href="/reports/new">
+            New report
+          </Link>
+        </section>
+        <section className="stack">
+          <h2>My cleanups</h2>
+          {!joined.length && <p>You have no joined cleanups.</p>}
+          {joined.map((item) => (
+            <EventRow key={item.id} event={item} />
+          ))}
+          <Link className="text-link" href="/cleanups">
+            Browse cleanups
+          </Link>
+        </section>
+      </div>
+    </>
+  );
+}

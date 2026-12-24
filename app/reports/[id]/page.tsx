@@ -1,16 +1,8 @@
-import type { Metadata } from "next";
-import { ScreenPlaceholder } from "@/components/ScreenPlaceholder";
+import { ReportDetails } from "@/components/Community";
 
-const title = "Report details";
+export const metadata = { title: "Report details" };
 
-export const metadata: Metadata = { title };
-
-export default function ReportDetailPage() {
-  return (
-    <ScreenPlaceholder
-      section="Clean City"
-      title={title}
-      description="Report lookup is awaiting integration. Verified public details will appear here."
-    />
-  );
+export default async function ReportDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <ReportDetails id={id} />;
 }

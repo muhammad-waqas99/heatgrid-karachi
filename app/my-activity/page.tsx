@@ -1,16 +1,12 @@
-import type { Metadata } from "next";
-import { ScreenPlaceholder } from "@/components/ScreenPlaceholder";
+import { Activity } from "@/components/Community";
+import { Gate } from "@/components/Workspace";
 
-const title = "My activity";
+export const metadata = { title: "My activity" };
 
-export const metadata: Metadata = { title };
-
-export default function MyActivityPage() {
+export default function ActivityPage() {
   return (
-    <ScreenPlaceholder
-      section="Account"
-      title={title}
-      description="Your reports and cleanup participation will appear here once citizen accounts are connected."
-    />
+    <Gate name="Citizen">
+      <Activity />
+    </Gate>
   );
 }

@@ -2,33 +2,27 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NavIcon, type NavIconName } from "./NavIcon";
+import { Map, Flag, CalendarDays, Route, ShieldPlus } from "lucide-react";
 
-interface Destination {
-  label: string;
-  href: string;
-  section: string;
-  icon: NavIconName;
-}
-
-const destinations: Destination[] = [
-  { label: "City map", href: "/", section: "/", icon: "map" },
-  { label: "Report", href: "/reports/new", section: "/reports", icon: "report" },
-  { label: "Cleanups", href: "/cleanups", section: "/cleanups", icon: "cleanups" },
+const destinations = [
+  { label: "City map", href: "/", icon: Map },
+  { label: "Report", href: "/reports/new", icon: Flag },
+  { label: "Cleanups", href: "/cleanups", icon: CalendarDays },
+  { label: "Plan trip", href: "/trip", icon: Route },
+  { label: "Safety", href: "/safety", icon: ShieldPlus },
 ];
 
 export function PrimaryNavigation() {
   const pathname = usePathname();
-
   return (
     <nav className="primary-nav" aria-label="Primary">
-      {destinations.map(({ label, href, section, icon }) => {
-        const isSection = section !== "/" && pathname.startsWith(section + "/");
-        const current = pathname === href ? "page" : isSection ? "location" : undefined;
-
+      {destinations.map(({ label, href, icon: Icon }) => {
+        const section = href === "/reports/new" ? "/reports" : href;
+        const current =
+          pathname === href ? "page" : pathname.startsWith(section + "/") ? "location" : undefined;
         return (
           <Link key={href} href={href} aria-current={current}>
-            <NavIcon name={icon} />
+            <Icon size={19} />
             {label}
           </Link>
         );

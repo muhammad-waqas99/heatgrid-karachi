@@ -11,7 +11,11 @@ Run `npm run lint`, `npm run typecheck` and `npm run build` to verify a checkout
 
 The eleven screens live in `app/`. Shared navigation, the page layout and the Leaflet map live in `components/`. Theme tokens follow the device’s light or dark preference. The approved emblem lives in `public/brand/`.
 
-The screens currently expose navigation and a base map. Station listings, account actions, report workflows and cleanup participation await backend integration.
+The frontend uses the shared V3 development fixtures for simulated stations, weather, reports and events. Run `node --test tests/contracts.test.mjs` to check them. Preview changes stay in memory until refresh. The account page opens sample workspaces. Authentication and server-enforced permissions require backend integration.
+
+For a demo, open Report, enter the citizen preview and submit a sample with a public landmark. Use the profile menu to open the admin preview, verify the report and schedule a cleanup. Return to the citizen preview to join a future event. To rehearse completion, schedule an event for the next minute. After it starts, enter a completion note and check that the linked report is resolved. The operator preview controls Saddar Relief Camp.
+
+Trip planning supports manual points, opt-in device location and a separate synthetic route. The weather example uses the architecture's 35°C and 50% humidity scenario. Sample availability ages advance while the app is open.
 
 Agent 2 owns `lib/`, `hooks/`, `app/api/`, `supabase/` and domain tests as those files are introduced. Publish the V3 types, sanitized public projections and session/data hook signatures before wiring UI. Enforce roles and checked writes in Supabase. Use the V3 migration order and one shared demo project.
 

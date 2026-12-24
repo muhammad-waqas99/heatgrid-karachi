@@ -1,16 +1,12 @@
-import type { Metadata } from "next";
-import { ScreenPlaceholder } from "@/components/ScreenPlaceholder";
+import { ReportForm } from "@/components/ReportForm";
+import { Gate } from "@/components/Workspace";
 
-const title = "Report a waste issue";
+export const metadata = { title: "Report a waste issue" };
 
-export const metadata: Metadata = { title };
-
-export default function NewReportPage() {
+export default function ReportFormPage() {
   return (
-    <ScreenPlaceholder
-      section="Clean City"
-      title={title}
-      description="Report submission will open once citizen sign-in and public-place reporting are connected."
-    />
+    <Gate name="Citizen">
+      <ReportForm />
+    </Gate>
   );
 }

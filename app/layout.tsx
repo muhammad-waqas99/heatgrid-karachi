@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import "./globals.css";
@@ -31,11 +32,17 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+async function previewStart() {
+  await connection();
+  return Date.now();
+}
+
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const startedAt = await previewStart();
   return (
     <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
       <body>
-        <AppShell>{children}</AppShell>
+        <AppShell startedAt={startedAt}>{children}</AppShell>
       </body>
     </html>
   );

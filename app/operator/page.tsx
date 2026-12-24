@@ -1,16 +1,12 @@
-import type { Metadata } from "next";
-import { ScreenPlaceholder } from "@/components/ScreenPlaceholder";
+import { Operator } from "@/components/Staff";
+import { Gate } from "@/components/Workspace";
 
-const title = "Operator workspace";
-
-export const metadata: Metadata = { title };
+export const metadata = { title: "Operator workspace" };
 
 export default function OperatorPage() {
   return (
-    <ScreenPlaceholder
-      section="Station operations"
-      title={title}
-      description="Assigned station tools will be available after staff sign-in is connected."
-    />
+    <Gate name="Operator">
+      <Operator />
+    </Gate>
   );
 }

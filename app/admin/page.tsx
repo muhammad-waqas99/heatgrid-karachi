@@ -1,16 +1,12 @@
-import type { Metadata } from "next";
-import { ScreenPlaceholder } from "@/components/ScreenPlaceholder";
+import { Admin } from "@/components/Staff";
+import { Gate } from "@/components/Workspace";
 
-const title = "Admin workspace";
-
-export const metadata: Metadata = { title };
+export const metadata = { title: "Admin workspace" };
 
 export default function AdminPage() {
   return (
-    <ScreenPlaceholder
-      section="Coordination"
-      title={title}
-      description="Moderation and cleanup coordination will be available after staff sign-in is connected."
-    />
+    <Gate name="Admin">
+      <Admin />
+    </Gate>
   );
 }

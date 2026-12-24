@@ -1,57 +1,34 @@
 :root {
-  color-scheme: light;
-  --hg-canvas: #F8F5ED;
-  --hg-surface: #FFFFFF;
-  --hg-ink: #102D35;
-  --hg-muted: #455E61;
-  --hg-border: #516D71;
-  --hg-action: #00625A;
-  --hg-on-action: #FFFFFF;
-  --hg-hover: #00544D;
-  --hg-active: #00423D;
-  --hg-focus: #113E78;
-  --hg-sun: #FFB23E;
-  --hg-on-sun: #102D35;
-  --hg-water: #104F7D;
-  --hg-water-bg: #E4F2FB;
-  --hg-confirmed: #14563D;
-  --hg-confirmed-bg: #DEF3E6;
-  --hg-warning: #744000;
-  --hg-warning-bg: #FFEDC2;
-  --hg-danger: #882C1A;
-  --hg-danger-bg: #FFE6DB;
-  --hg-unknown: #46535B;
-  --hg-unknown-bg: #EDF0F1;
-  --hg-route: #104F7D;
-  --hg-route-halo: #FFFFFF;
+  color-scheme: light dark;
+  --hg-canvas: light-dark(#f8f5ed, #0b232a);
+  --hg-surface: light-dark(#ffffff, #102d35);
+  --hg-ink: light-dark(#102d35, #f8f5ed);
+  --hg-muted: light-dark(#455e61, #b5cecd);
+  --hg-border: light-dark(#516d71, #7f9f9e);
+  --hg-action: light-dark(#00625a, #80dfcb);
+  --hg-on-action: light-dark(#ffffff, #0b232a);
+  --hg-hover: light-dark(#00544d, #9deada);
+  --hg-active: light-dark(#00423d, #5dcab5);
+  --hg-focus: light-dark(#113e78, #ffce74);
+  --hg-sun: #ffb23e;
+  --hg-on-sun: #102d35;
+  --hg-water: light-dark(#104f7d, #a7daff);
+  --hg-water-bg: light-dark(#e4f2fb, #123d55);
+  --hg-confirmed: light-dark(#14563d, #a3e9c7);
+  --hg-confirmed-bg: light-dark(#def3e6, #123e32);
+  --hg-warning: light-dark(#744000, #ffda8b);
+  --hg-warning-bg: light-dark(#ffedc2, #4b3412);
+  --hg-danger: light-dark(#882c1a, #ffbeac);
+  --hg-danger-bg: light-dark(#ffe6db, #50251d);
+  --hg-unknown: light-dark(#46535b, #cedae0);
+  --hg-unknown-bg: light-dark(#edf0f1, #293b43);
+  --hg-route: #104f7d;
+  --hg-route-halo: #ffffff;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --hg-canvas: #0B232A;
-    --hg-surface: #102D35;
-    --hg-ink: #F8F5ED;
-    --hg-muted: #B5CECD;
-    --hg-border: #7F9F9E;
-    --hg-action: #80DFCB;
-    --hg-on-action: #0B232A;
-    --hg-hover: #9DEADA;
-    --hg-active: #5DCAB5;
-    --hg-focus: #FFCE74;
-    --hg-sun: #FFB23E;
-    --hg-on-sun: #102D35;
-    --hg-water: #A7DAFF;
-    --hg-water-bg: #123D55;
-    --hg-confirmed: #A3E9C7;
-    --hg-confirmed-bg: #123E32;
-    --hg-warning: #FFDA8B;
-    --hg-warning-bg: #4B3412;
-    --hg-danger: #FFBEAC;
-    --hg-danger-bg: #50251D;
-    --hg-unknown: #CEDAE0;
-    --hg-unknown-bg: #293B43;
-    --hg-route: #104F7D;
-    --hg-route-halo: #FFFFFF;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }

@@ -1,0 +1,78 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { usePreview } from "./demo/Preview";
+import { CircleCheck, Clock3, LocateFixed, Sun, ChevronRight } from "lucide-react";
+import { inKarachi, type Point, status, type Station } from "./demo/fixtures";
+
+export function Locate({ onPoint }: { onPoint: (point: Point) => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  function locate() {
+    setError("");
+    if (!navigator.geolocation) return setError("Location unavailable. Pick a point manually.");
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setBusy(false);
+        const point: Point = [coords.latitude, coords.longitude];
+        if (!inKarachi(point))
+          return setError("Outside the Karachi demo area. Pick a point manually.");
+        onPoint(point);
+      },
+      () => {
+        setBusy(false);
+        setError("Location unavailable. Pick a point manually.");
+      },
+      { timeout: 8000 },
+    );
+  }
+  return (
+    <div className="locate">
+      <button className="plain" onClick={locate} type="button" disabled={busy}>
+        <LocateFixed size={17} />
+        {busy ? "Locating…" : "Use my location"}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+export function Weather() {
+  const { weather, clock } = usePreview();
+  const age = weather.modelTime
+    ? Math.floor((clock - Date.parse(weather.modelTime)) / 60000)
+    : null;
+  return (
+    <Link className="weather" href="/safety">
+      <Sun size={32} strokeWidth={2.2} />
+      <span>
+        <b>Karachi · {weather.tempC}°C</b>
+        <small>
+          Sample · {age} min ago · Feels like {weather.feelsC}°C
+        </small>
+        {age !== null && age >= 0 && age <= 30 && weather.heatIndexC !== null ? (
+          <small>
+            Shade heat index · {weather.heatIndexC}°C · {weather.band?.replaceAll("_", " ")}
+          </small>
+        ) : (
+          <small>Weather out of date</small>
+        )}
+      </span>
+      <span className="weather-guide">
+        Heat safety <ChevronRight size={16} />
+      </span>
+    </Link>
+  );
+}
+
+export function Availability({ camp }: { camp: Station }) {
+  const label = status(camp);
+  return (
+    <span className={"status " + (label === "Open" ? "good" : "caution")}>
+      {label === "Open" ? <CircleCheck size={14} /> : <Clock3 size={14} />}
+      {label}
+    </span>
+  );
+}

@@ -1,16 +1,7 @@
-import type { Metadata } from "next";
-import { ScreenPlaceholder } from "@/components/ScreenPlaceholder";
+import { EventList } from "@/components/Community";
 
-const title = "Community cleanups";
+export const metadata = { title: "Community cleanups" };
 
-export const metadata: Metadata = { title };
-
-export default function CleanupsPage() {
-  return (
-    <ScreenPlaceholder
-      section="Community Action"
-      title={title}
-      description="Published events will appear here once the cleanup calendar is connected."
-    />
-  );
+export default function EventListPage() {
+  return <EventList />;
 }

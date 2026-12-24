@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Phone } from "lucide-react";
+import { Phone, TriangleAlert, Sun, Thermometer } from "lucide-react";
 import { ScreenHeading } from "@/components/ScreenHeading";
 
 export const metadata = { title: "Heat safety guide" };
@@ -8,9 +8,12 @@ export default function SafetyPage() {
   return (
     <>
       <ScreenHeading section="Heat Relief" title="Heat safety guide" />
-      <div className="split">
+      <div className="split safety">
         <section className="stack emergency">
-          <h2>Possible heat stroke</h2>
+          <h2 className="row">
+            <TriangleAlert />
+            Possible heat stroke
+          </h2>
           <p>
             Confusion, collapse, loss of consciousness or seizures during heat exposure can signal
             an emergency.
@@ -28,12 +31,18 @@ export default function SafetyPage() {
           </a>
         </section>
         <section className="stack">
-          <h2>Take breaks in the shade</h2>
+          <h2 className="row">
+            <Sun />
+            Take breaks in the shade
+          </h2>
           <p>
             Carry drinking water, pause often and check on others. Direct sun and physical effort
             can add to heat stress.
           </p>
-          <h2>Watch for heat exhaustion</h2>
+          <h2 className="row">
+            <Thermometer />
+            Watch for heat exhaustion
+          </h2>
           <p>
             Headache, dizziness, weakness, nausea and heavy sweating can be warning signs. Stop
             activity, move somewhere cool, stay with someone and seek medical care.

@@ -1,8 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { eastCenter, inEast } from "./district";
+import { Count, useEntrance } from "./Motion";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
+  Scan,
+  RotateCcw,
+  Layers,
+  ChevronDown,
+  Check,
+  MapPinOff,
   CalendarDays,
   ChevronRight,
   Droplet,
@@ -20,9 +28,7 @@ import { usePreview } from "./demo/Preview";
 import {
   available,
   checkLabel,
-  center,
   distance,
-  inKarachi,
   metres,
   stamp,
   type Layer,
@@ -43,6 +49,12 @@ export function CityMap() {
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
   const [fresh, setFresh] = useState(false);
+  const [recenter, setRecenter] = useState(0);
+  const [collapsed, setCollapsed] = useState(false);
+  const [legend, setLegend] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const swipeStart = useRef<number | null>(null);
+  const lastFocus = useRef<HTMLElement | null>(null);
   const items: MapItem[] = [];
   for (const camp of camps) {
     const water = filters.includes("Water") && camp.water;
@@ -75,13 +87,14 @@ export function CityMap() {
     }
   }
   const results = items
+    .filter((item) => inEast(item.point))
     .filter((item) =>
       (item.name + " " + item.area).toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort(
       (a, b) =>
         Number(a.inactive ?? false) - Number(b.inactive ?? false) ||
-        distance(origin ?? center, a.point) - distance(origin ?? center, b.point) ||
+        distance(origin ?? eastCenter, a.point) - distance(origin ?? eastCenter, b.point) ||
         a.id.localeCompare(b.id),
     );
   const current = results.find((item) => item.id === selected);
@@ -89,8 +102,36 @@ export function CityMap() {
   const issue = issues.find((item) => item.id === current?.id);
   const event = events.find((item) => item.id === current?.id);
 
+  useEntrance(root, filters.join() + fresh + showList + collapsed, ".result");
+  useEntrance(root, current?.id ?? "", ".details");
+  function close() {
+    setSelected("");
+    const returnTarget = lastFocus.current?.getClientRects().length
+      ? lastFocus.current
+      : root.current?.querySelector<HTMLElement>(".mobile-switch");
+    requestAnimationFrame(() => returnTarget?.focus({ preventScroll: true }));
+    lastFocus.current = null;
+  }
+  function choose(id: string) {
+    if (!selected && document.activeElement instanceof HTMLElement)
+      lastFocus.current = document.activeElement;
+    setSelected(id);
+    setShowList(false);
+    setPicking(false);
+    setLegend(false);
+    setError("");
+  }
+  useEffect(() => {
+    if (!selected) return;
+    root.current
+      ?.querySelector<HTMLElement>(".result[aria-pressed=true]")
+      ?.scrollIntoView({ block: "nearest" });
+    root.current
+      ?.querySelector<HTMLButtonElement>(".details button")
+      ?.focus({ preventScroll: true });
+  }, [selected]);
   function pick(point: Point) {
-    if (!inKarachi(point)) return setError("Choose a point within the Karachi demo area.");
+    if (!inEast(point)) return setError("Choose a point inside Karachi East.");
     setOrigin(point);
     setError("");
     setSelected("");
@@ -103,6 +144,7 @@ export function CityMap() {
     setSelected("");
     setPicking(false);
     setOrigin(undefined);
+    setRecenter((value) => value + 1);
     setError("");
   }
   function toggle(layer: Layer) {
@@ -113,62 +155,146 @@ export function CityMap() {
   }
 
   return (
-    <div className={"explorer " + (showList ? "list-mode" : "")}>
-      <div className="finder">
-        <div className="finder-title">
-          <h1>Find relief</h1>
-          <button className="plain" onClick={reset}>
-            Reset
-          </button>
+    <div
+      ref={root}
+      className={[
+        "explorer",
+        showList ? "list-mode" : "",
+        collapsed ? "collapsed" : "",
+        current ? "has-selection" : "",
+      ].join(" ")}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          if (selected) close();
+          setLegend(false);
+          setPicking(false);
+          setError("");
+        }
+      }}
+    >
+      <aside className="discovery" aria-label="Relief directory">
+        <div className="finder">
+          <div className="finder-title">
+            <h1>Karachi East</h1>
+            <span className="demo-tag">Demo data</span>
+            <button className="plain" onClick={reset}>
+              <RotateCcw size={15} />
+              Reset
+            </button>
+          </div>{" "}
+          <label className="search">
+            <Search size={20} />
+            <input
+              type="search"
+              aria-label="Search places and areas"
+              placeholder="Search a station or area"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSelected("");
+              }}
+            />
+          </label>
+          <div className="layer-bar" aria-label="Map layers" role="group">
+            {layers.map((layer) => {
+              const Icon = icons[layer];
+              return (
+                <button
+                  key={layer}
+                  className={layer}
+                  aria-pressed={filters.includes(layer)}
+                  onClick={() => toggle(layer)}
+                >
+                  <Icon size={18} />
+                  {layer}
+                  {filters.includes(layer) && <Check className="layer-check" size={12} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>{" "}
+        <div className="directory">
+          <div className="row between directory-title">
+            <h2 aria-live="polite">
+              <Count value={results.length} /> nearby {results.length === 1 ? "place" : "places"}
+            </h2>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={fresh}
+                onChange={(e) => {
+                  setFresh(e.target.checked);
+                  setSelected("");
+                }}
+              />
+              Fresh only
+            </label>
+          </div>
+          <small>
+            Straight-line from {origin ? "your pin" : "PECHS"} · Fresh checks under 30 min
+          </small>
+          <div className="results">
+            {!results.length && (
+              <p role="status">
+                <MapPinOff />
+                No matching places.{" "}
+                <button className="plain" onClick={reset}>
+                  Reset filters
+                </button>
+              </p>
+            )}
+            {results.map((item) => {
+              const Icon = icons[item.layer];
+              const station = camps.find((value) => value.id === item.id);
+              return (
+                <button
+                  key={item.id}
+                  className="result"
+                  aria-pressed={item.id === selected}
+                  onClick={() => {
+                    choose(item.id);
+                  }}
+                >
+                  <span className={"place-icon " + item.layer}>
+                    <Icon size={21} />
+                  </span>
+                  <span className="result-info">
+                    <strong>{item.name}</strong>
+                    <small>
+                      {item.area}
+                      {station?.water && station.shade ? " · Water & shade" : ""}
+                    </small>
+                    <span className="row">
+                      {station ? (
+                        <>
+                          <Availability camp={station} />
+                          <small>{checkLabel(station)}</small>
+                        </>
+                      ) : (
+                        item.layer
+                      )}
+                    </span>
+                  </span>
+                  <span className="distance">
+                    {metres(distance(origin ?? eastCenter, item.point))}
+                    <ChevronRight size={17} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <label className="search">
-          <Search size={20} />
-          <input
-            type="search"
-            aria-label="Search places and areas"
-            placeholder="Search places or areas"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelected("");
-            }}
-          />
-        </label>
-        <div className="layer-bar" aria-label="Map layers" role="group">
-          {layers.map((layer) => {
-            const Icon = icons[layer];
-            return (
-              <button
-                key={layer}
-                className={layer}
-                aria-pressed={filters.includes(layer)}
-                onClick={() => toggle(layer)}
-              >
-                <Icon size={18} />
-                {layer}
-              </button>
-            );
-          })}
-        </div>
-        <div className="row between mobile-switch">
-          <button aria-pressed={!showList} onClick={() => setShowList(false)}>
-            <Map size={16} />
-            Map
-          </button>
-          <button aria-pressed={showList} onClick={() => setShowList(true)}>
-            <List size={16} />
-            List ({results.length})
-          </button>
-          <button onClick={reset}>Reset</button>
-        </div>
-      </div>
+      </aside>{" "}
       <div className="map-space">
         <MapLoader
+          east
+          recenter={recenter}
           items={results}
-          focus={current?.point ?? origin ?? (query ? results[0]?.point : center)}
-          selected={selected}
-          pins={origin ? [origin] : []}
-          onSelect={picking ? undefined : setSelected}
+          focus={current?.point ?? origin ?? (query ? results[0]?.point : undefined)}
+          selected={current?.id}
+          pinLabels={["Start"]}
+          pins={origin ? [origin] : undefined}
+          onSelect={picking ? undefined : choose}
           onPin={picking ? pick : undefined}
         />
         <div className="map-tools">
@@ -191,84 +317,107 @@ export function CityMap() {
             {error ||
               (picking
                 ? "Tap the map to set your starting point"
-                : "No matches. Change the search or layers.")}
+                : "No matches in Karachi East. Change the search or layers.")}
           </p>
         )}
-        <span className="demo-map">Simulated data</span>
-      </div>
-      <div className="directory">
+
+        <button
+          className="sidebar-toggle"
+          aria-label={collapsed ? "Open sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+          onClick={() => {
+            setCollapsed(!collapsed);
+            setRecenter((value) => value + 1);
+          }}
+        >
+          <ChevronRight size={18} />
+        </button>
         <Weather />
-        <div className="row between directory-title">
-          <h2 aria-live="polite">{results.length} places</h2>
-          <label className="row">
-            <input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
-            Fresh stations only
-          </label>
-        </div>
-        <small>Straight-line from {origin ? "your pin" : "central Karachi"} · Demo data</small>
-        <div className="results">
-          {!results.length && (
-            <p role="status">
-              No places match.{" "}
-              <button className="plain" onClick={reset}>
-                Reset filters
-              </button>
-            </p>
-          )}
-          {results.map((item) => {
-            const Icon = icons[item.layer];
-            const station = camps.find((value) => value.id === item.id);
-            return (
-              <button
-                key={item.id}
-                className="result"
-                aria-pressed={item.id === selected}
-                onClick={() => {
-                  setSelected(item.id);
-                  setShowList(false);
-                  setPicking(false);
-                }}
-              >
-                <span className={"place-icon " + item.layer}>
-                  <Icon size={21} />
+        <button
+          className="recenter icon-button"
+          aria-label="Fit Karachi East places"
+          title="Fit Karachi East places"
+          onClick={() => {
+            setSelected("");
+            setRecenter((value) => value + 1);
+            setOrigin(undefined);
+            setQuery("");
+          }}
+        >
+          <Scan size={21} />
+        </button>
+        <div className={"legend " + (legend ? "expanded" : "")}>
+          <button aria-expanded={legend} onClick={() => setLegend(!legend)}>
+            <Layers size={17} />
+            Legend
+            <ChevronDown size={15} />
+          </button>
+          <div>
+            {layers.map((layer) => {
+              const Icon = icons[layer];
+              return (
+                <span key={layer} className={layer}>
+                  <Icon size={15} />
+                  {layer}
                 </span>
-                <span className="result-info">
-                  <strong>{item.name}</strong>
-                  <small>{item.area}</small>
-                  <span className="row">
-                    {station ? (
-                      <>
-                        <Availability camp={station} />
-                        <small>{checkLabel(station)}</small>
-                      </>
-                    ) : (
-                      item.layer
-                    )}
-                  </span>
-                </span>
-                <span className="distance">
-                  {metres(distance(origin ?? center, item.point))}
-                  <ChevronRight size={17} />
-                </span>
-              </button>
-            );
-          })}
+              );
+            })}
+            <span>
+              <i />
+              Check status
+            </span>
+          </div>
         </div>
       </div>
+      <button
+        className="mobile-switch"
+        aria-expanded={showList}
+        onClick={() => {
+          setShowList(!showList);
+          setSelected("");
+        }}
+      >
+        {showList ? (
+          <>
+            <Map size={18} />
+            Show map
+          </>
+        ) : (
+          <>
+            <List size={18} />
+            View list ({results.length})
+          </>
+        )}
+      </button>
       {current && (
-        <section className="details" aria-label="Selected place" aria-live="polite">
+        <section
+          key={current.id}
+          className="details"
+          onTouchStart={(e) => {
+            swipeStart.current =
+              e.currentTarget.scrollTop === 0 && e.touches.length === 1
+                ? e.touches[0].clientY
+                : null;
+          }}
+          onTouchEnd={(e) => {
+            if (
+              swipeStart.current !== null &&
+              e.changedTouches[0].clientY - swipeStart.current > 60
+            )
+              close();
+            swipeStart.current = null;
+          }}
+          aria-label="Selected place"
+          aria-live="polite"
+        >
           <div className="row between">
             <h2>{current.name}</h2>
-            <button
-              className="icon-button"
-              aria-label="Close details"
-              onClick={() => setSelected("")}
-            >
+            <button className="icon-button" aria-label="Close details" onClick={close}>
               <X />
             </button>
           </div>
           <p>
-            {current.area} · {metres(distance(origin ?? center, current.point))} straight-line
+            {current.area} · {metres(distance(origin ?? eastCenter, current.point))} straight-line
           </p>
           {camp && (
             <>

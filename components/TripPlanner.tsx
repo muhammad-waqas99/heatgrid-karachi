@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { usePreview } from "./demo/Preview";
-import { available, checkLabel, distance, inKarachi, metres, type Point } from "./demo/fixtures";
+import { available, checkLabel, distance, metres, type Point } from "./demo/fixtures";
 import { Locate, Weather } from "./Shared";
 import { MapLoader } from "./MapLoader";
 import { ScreenHeading } from "./ScreenHeading";
 import { ReminderControls } from "./Reminder";
 
 import { developmentSampleTrip } from "@/lib/fixtures/development";
+import { inEast } from "./district";
 
 const { route, name: sampleName } = developmentSampleTrip;
 const sample = route.geometry.coordinates.map(([lng, lat]): Point => [lat, lng]);
@@ -31,9 +32,13 @@ export function TripPlanner() {
   const pins = [from, to].filter((point): point is Point => !!point);
 
   function pick(point: Point) {
-    if (!inKarachi(point)) return setError("Choose a point in the Karachi demo area.");
-    const other = target === "Start" ? to : from;
+    if (!inEast(point)) return setError("Choose a point in Karachi East.");
+    const other = example ? undefined : target === "Start" ? to : from;
     if (other && distance(other, point) < 1) return setError("Choose two different points.");
+    if (example) {
+      setFrom(undefined);
+      setTo(undefined);
+    }
     setExample(false);
     setError("");
     if (target === "Start") {
@@ -57,7 +62,7 @@ export function TripPlanner() {
   return (
     <>
       <ScreenHeading section="Heat Relief" title="Trip planner" />
-      <div className="split">
+      <div className="split planner">
         <section className="stack">
           <div className="tabs">
             {["Walk", "Road"].map((value) => (
@@ -66,7 +71,11 @@ export function TripPlanner() {
                 aria-pressed={mode === value}
                 onClick={() => {
                   setMode(value);
-                  if (value === "Road") setExample(false);
+                  if (value === "Road" && example) {
+                    setExample(false);
+                    setFrom(undefined);
+                    setTo(undefined);
+                  }
                   setRider(false);
                 }}
               >
@@ -80,14 +89,16 @@ export function TripPlanner() {
               Rider mode · Car-based road estimate
             </label>
           )}
-          <p>Choose a field, then tap the map or select a landmark.</p>
+          <p>Choose a field, then tap the map or select a Karachi East landmark.</p>
           {["Start", "Destination"].map((field, index) => (
             <button
               key={field}
-              className={"btn " + (field === target ? "" : "outline")}
+              className="point-choice"
+              aria-pressed={field === target}
               onClick={() => setTarget(field)}
             >
-              {field} · {name(index ? to : from)}
+              <span>{field}</span>
+              <strong>{name(index ? to : from)}</strong>
             </button>
           ))}
           <label className="field">
@@ -100,11 +111,13 @@ export function TripPlanner() {
               }}
             >
               <option value="">Select landmark</option>
-              {camps.map((camp) => (
-                <option key={camp.id} value={camp.id}>
-                  {camp.name}
-                </option>
-              ))}
+              {camps
+                .filter((camp) => inEast(camp.point))
+                .map((camp) => (
+                  <option key={camp.id} value={camp.id}>
+                    {camp.name}
+                  </option>
+                ))}
             </select>
           </label>
           <Locate onPoint={pick} />
@@ -132,9 +145,11 @@ export function TripPlanner() {
         <section className="stack">
           <Weather />
           <MapLoader
+            east={!example}
             items={example ? stops.map((camp) => ({ ...camp, layer: "Water" })) : []}
             route={example ? sample : undefined}
             pins={pins}
+            pinLabels={from ? ["A", "B"] : ["B"]}
             focus={to ?? from}
             onPin={pick}
           />

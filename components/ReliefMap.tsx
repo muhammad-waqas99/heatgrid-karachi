@@ -1,64 +1,205 @@
 "use client";
 
 import L from "leaflet";
-import { useEffect, useRef, useState } from "react";
-import { center, inKarachi } from "./demo/fixtures";
-import type { MapProps } from "./MapLoader";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { center, inKarachi, type Point } from "./demo/fixtures";
+import { eastBoundary, eastCenter, inEast } from "./district";
+import type { MapProps, MapItem } from "./MapLoader";
 import "leaflet/dist/leaflet.css";
 
 const symbols = {
-  Water: '<path d="M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0c0-5-5-9-7-13Z"/>',
+  Water: '<path d="M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0c0-5-5-9-7-13Z"/><path d="M9 15q0 2 2 3"/>',
   Shade: '<path d="M2 12a10 10 0 0 1 20 0H2Zm10 0v8a2 2 0 0 0 4 0"/>',
   Waste: '<path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v1"/>',
   Cleanups: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
 };
+
+function iconFor(item: MapItem, offset: number) {
+  return L.divIcon({
+    className: "map-pin " + item.layer + (item.inactive ? " inactive" : ""),
+    iconSize: [40, 40],
+    iconAnchor: [20 - offset, 20],
+    html:
+      '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">' +
+      symbols[item.layer] +
+      "</svg></span>",
+  });
+}
+
+function eastZoom(width: number) {
+  return width < 380 ? 12.75 : width < 500 ? 13 : width < 820 ? 13.5 : 14;
+}
+
+function createMap(container: HTMLDivElement, east: boolean, focus?: Point, route?: Point[]) {
+  const map = L.map(container, {
+    zoomControl: false,
+    zoomAnimation: false,
+    fadeAnimation: false,
+    markerZoomAnimation: false,
+    minZoom: east ? 12 : 10,
+    maxZoom: 19,
+    maxBounds: east ? L.latLngBounds(eastBoundary).pad(0.15) : undefined,
+    maxBoundsViscosity: 1,
+    zoomSnap: 0.25,
+    zoomDelta: 1,
+  });
+  if (route?.length && route.every(inKarachi))
+    map.fitBounds(route, { paddingTopLeft: [35, 35], paddingBottomRight: [78, 42] });
+  else
+    map.setView(
+      focus ?? (east ? eastCenter : center),
+      focus ? 15 : east ? eastZoom(container.clientWidth) : 13,
+    );
+  L.control.zoom({ position: "bottomright" }).addTo(map);
+  if (east) {
+    const frame: Point[] = [
+      [23, 66],
+      [26, 66],
+      [26, 69],
+      [23, 69],
+    ];
+    L.polygon([frame, eastBoundary], {
+      stroke: false,
+      fillColor: "#283f56",
+      fillOpacity: 0.2,
+      interactive: false,
+    }).addTo(map);
+    L.polyline(eastBoundary, {
+      color: "#104f7d",
+      weight: 2,
+      dashArray: "5 6",
+      interactive: false,
+    }).addTo(map);
+  }
+  return map;
+}
 
 export default function ReliefMap({
   items,
   selected,
   focus,
   pins,
+  pinLabels,
   route,
   onSelect,
   onPin,
+  east = false,
+  recenter,
 }: MapProps) {
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<L.Map | null>(null);
-  const [tileError, setTileError] = useState(false);
+  const markers = useRef(new Map<string, { marker: L.Marker; key: string }>());
+  const [tileStatus, setTileStatus] = useState("");
   const [attempt, setAttempt] = useState(0);
-
+  const initialize = useEffectEvent((node: HTMLDivElement) => createMap(node, east, focus, route));
+  const pick = useEffectEvent((point: Point) => onPin?.(point));
+  const select = useEffectEvent((id: string, point: Point) => {
+    if (onSelect) onSelect(id);
+    else onPin?.(point);
+  });
   useEffect(() => {
     if (!container.current) return;
-    const map = L.map(container.current, {
-      zoomControl: false,
-      zoomAnimation: false,
-      fadeAnimation: false,
-    }).setView(center, 13);
+    const map = initialize(container.current);
     instance.current = map;
-    L.control.zoom({ position: "bottomright" }).addTo(map);
+    const registry = markers.current;
+    map.on("click", ({ latlng }) => pick([latlng.lat, latlng.lng]));
+    const observer = new ResizeObserver(() => map.invalidateSize({ animate: false }));
+    observer.observe(container.current);
+    return () => {
+      observer.disconnect();
+      registry.clear();
+      map.remove();
+      instance.current = null;
+    };
+  }, [east]);
+
+  useEffect(() => {
+    const map = instance.current;
+    if (!map) return;
     let failed = false;
+    let timeout: number | undefined;
     const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
+      updateWhenIdle: true,
+      keepBuffer: 1,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     });
     tiles.on("loading", () => {
       failed = false;
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(() => setTileStatus("Still loading streets…"), 5500);
     });
     tiles.on("tileerror", () => {
       failed = true;
-      setTileError(true);
+      window.clearTimeout(timeout);
+      setTileStatus("Map tiles unavailable");
     });
-    tiles.on("load", () => setTileError(failed));
+    tiles.on("load", () => {
+      window.clearTimeout(timeout);
+      if (!failed) setTileStatus("");
+    });
     tiles.addTo(map);
-    const observer = new ResizeObserver(() => map.invalidateSize());
-    observer.observe(container.current);
     return () => {
-      observer.disconnect();
-      map.remove();
-      instance.current = null;
+      window.clearTimeout(timeout);
+      tiles.remove();
+      tiles.off();
     };
-  }, [attempt]);
+  }, [east, attempt]);
+
+  const interactive = !!onSelect;
+  useEffect(() => {
+    const map = instance.current;
+    if (!map) return;
+    const registry = markers.current;
+    const visible = new Set<string>();
+    const positions = new Map<string, number>();
+    for (const item of items) {
+      if (!(east ? inEast(item.point) : inKarachi(item.point))) continue;
+      visible.add(item.id);
+      const position = item.point.join();
+      const offset = positions.get(position) ?? 0;
+      positions.set(position, offset + 42);
+      const key = [item.name, item.layer, item.inactive, position, offset, interactive].join("|");
+      const existing = registry.get(item.id);
+      let marker = existing?.marker;
+      if (!marker || existing?.key !== key) {
+        marker?.remove();
+        marker = L.marker(item.point, {
+          icon: iconFor(item, offset),
+          title: item.name,
+          keyboard: interactive,
+          interactive,
+          alt: item.name,
+        }).addTo(map);
+        marker.on("click", () => select(item.id, item.point));
+        if (interactive)
+          marker.getElement()?.addEventListener("keydown", (e) => {
+            if (e.key !== " " && e.key !== "Enter") return;
+            e.preventDefault();
+            e.stopPropagation();
+            select(item.id, item.point);
+          });
+        const label = document.createElement("span");
+        label.textContent = item.name;
+        marker.bindTooltip(label, { direction: "top", offset: [0, -24] });
+        registry.set(item.id, { marker, key });
+      }
+      const active = selected === item.id;
+      const node = marker.getElement();
+      node?.classList.toggle("chosen", active);
+      node?.setAttribute("aria-label", item.name + ", " + item.layer);
+      if (interactive) node?.setAttribute("aria-pressed", String(active));
+      marker.setZIndexOffset(active ? 1000 : 0);
+      if (active) marker.openTooltip();
+      else marker.closeTooltip();
+    }
+    for (const [id, { marker }] of registry) {
+      if (visible.has(id)) continue;
+      marker.remove();
+      registry.delete(id);
+    }
+  }, [east, items, interactive, selected]);
 
   useEffect(() => {
     const map = instance.current;
@@ -68,85 +209,56 @@ export default function ReliefMap({
       L.polyline(route, { weight: 8, color: "white" }).addTo(group);
       L.polyline(route, { weight: 4, color: "#104F7D" }).addTo(group);
     }
-    const seen = new Set<string>();
-    for (const item of items) {
-      if (!inKarachi(item.point)) continue;
-      const duplicate = seen.has(item.point.join());
-      seen.add(item.point.join());
-      const active = item.id === selected;
-      const icon = L.divIcon({
-        className: [
-          "map-pin",
-          item.layer,
-          active ? "chosen" : "",
-          item.inactive ? "inactive" : "",
-        ].join(" "),
-        iconSize: [36, 36],
-        iconAnchor: [duplicate ? -2 : 18, 18],
-        html:
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">' +
-          symbols[item.layer] +
-          "</svg>",
-      });
-      const marker = L.marker(item.point, {
-        icon,
-        title: item.name,
-        alt: item.name,
-        zIndexOffset: active ? 1000 : 0,
-        interactive: !!onSelect,
-        keyboard: !!onSelect,
-      }).addTo(group);
-      marker.on("click", () => onSelect?.(item.id));
-      if (active) {
-        const label = document.createElement("strong");
-        label.textContent = item.name;
-        marker
-          .bindTooltip(label, { permanent: true, direction: "top", offset: [0, -20] })
-          .openTooltip();
-      }
-    }
     pins?.forEach((point, index) => {
       if (inKarachi(point))
-        L.circleMarker(point, {
-          color: "#102D35",
-          fillColor: "#FFB23E",
-          fillOpacity: 1,
-          radius: 10,
-        })
-          .bindTooltip(index ? "B" : "A", { permanent: true })
+        L.circleMarker(point, { color: "#102d35", fillColor: "#ffb23e", fillOpacity: 1, radius: 9 })
+          .bindTooltip(pinLabels?.[index] ?? (index ? "B" : "A"), { permanent: true })
           .addTo(group);
     });
-    function pick(event: L.LeafletMouseEvent) {
-      onPin?.([event.latlng.lat, event.latlng.lng]);
-    }
-    if (onPin) map.on("click", pick);
     return () => {
-      map.off("click", pick);
       group.remove();
     };
-  }, [items, selected, pins, route, onSelect, onPin, attempt]);
+  }, [east, pins, route, pinLabels]);
 
   useEffect(() => {
     const map = instance.current;
-    if (route?.length) map?.fitBounds(L.latLngBounds(route), { padding: [35, 35], animate: false });
-    else if (map && focus && inKarachi(focus)) {
-      map.invalidateSize({ pan: false });
-      const zoom = focus === center ? 13 : 14;
-      const location = map.project(focus, zoom);
-      if (selected && window.matchMedia("(max-width: 850px)").matches) {
-        location.y += map.getSize().y * 0.19;
-      }
-      map.setView(map.unproject(location, zoom), zoom, { animate: false });
+    if (!map) return;
+    map.invalidateSize({ animate: false });
+    if (route?.length && route.every(inKarachi))
+      map.fitBounds(route, {
+        paddingTopLeft: [35, 35],
+        paddingBottomRight: [78, 42],
+        animate: false,
+      });
+    else if (focus && inKarachi(focus)) {
+      const zoom = selected ? Math.max(14, map.getZoom()) : 15;
+      const point = map.project(focus, zoom);
+      if (selected && window.matchMedia("(max-width: 800px)").matches)
+        point.y += map.getSize().y * 0.19;
+      map.setView(map.unproject(point, zoom), zoom, { animate: false });
+    } else if (east) {
+      map.setView(eastCenter, eastZoom(map.getSize().x), { animate: false });
     }
-  }, [focus, route, selected, attempt]);
+  }, [east, focus, route, selected, recenter]);
 
   return (
     <div className="map-frame">
-      <div className="map-canvas" ref={container} role="region" aria-label="Karachi street map" />
-      {tileError && (
+      <div
+        ref={container}
+        className="map-canvas"
+        role="region"
+        aria-label={east ? "Karachi East street map" : "Karachi street map"}
+      />
+      {tileStatus && (
         <div className="tile-status" role="status">
-          Map tiles unavailable{" "}
-          <button type="button" onClick={() => setAttempt(attempt + 1)}>
+          {tileStatus}{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setTileStatus("");
+              setAttempt(attempt + 1);
+            }}
+          >
             Retry
           </button>
         </div>

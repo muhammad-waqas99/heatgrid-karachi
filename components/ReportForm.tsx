@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { categories, inKarachi, type Point, type Report } from "./demo/fixtures";
+import { categories, type Point, type Report } from "./demo/fixtures";
+import { inEast } from "./district";
 import { usePreview } from "./demo/Preview";
 import { MapLoader } from "./MapLoader";
 import { Locate } from "./Shared";
@@ -16,9 +17,9 @@ export function ReportForm() {
   const router = useRouter();
 
   function pick(point: Point) {
-    if (!inKarachi(point)) {
+    if (!inEast(point) || !inEast([Number(point[0].toFixed(3)), Number(point[1].toFixed(3))])) {
       setPin(undefined);
-      setError("Choose a public place within the Karachi demo area.");
+      setError("Choose a public place inside Karachi East.");
       return;
     }
     setPin(point);
@@ -50,14 +51,21 @@ export function ReportForm() {
   return (
     <>
       <ScreenHeading section="Clean City" title="Report a waste issue" />
-      <form onSubmit={submit} className="split">
+      <form onSubmit={submit} className="split report-form">
         <section className="stack">
-          <h2>Mark a public place</h2>
+          <h2>Mark a place in Karachi East</h2>
           <p>
             Tap the map or choose a landmark. Avoid homes and identifying details. Demo pins are
             rounded to roughly 100 m.
           </p>
-          <MapLoader items={[]} pins={pin ? [pin] : []} focus={pin} onPin={pick} />
+          <MapLoader
+            east
+            pinLabels={["Report"]}
+            items={[]}
+            pins={pin ? [pin] : []}
+            focus={pin}
+            onPin={pick}
+          />
           <Locate onPoint={pick} />
           <label className="field">
             Choose a sample landmark
@@ -73,11 +81,13 @@ export function ReportForm() {
               }}
             >
               <option value="">Select a place</option>
-              {camps.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
+              {camps
+                .filter((item) => inEast(item.point))
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
             </select>
           </label>
           <small role="status">{pin ? "Pin selected" : "Choose a location to continue"}</small>

@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { Analytics, Resources } from "./Charts";
+import { Count, useEntrance } from "./Motion";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePreview } from "./demo/Preview";
 import { checkLabel, stamp, type Cleanup, type Report } from "./demo/fixtures";
@@ -48,8 +50,9 @@ export function Operator() {
             Water {camp.water ? "available" : "unavailable"} · Shade{" "}
             {camp.shade ? "available" : "unavailable"}
           </p>
+          <Resources camps={[camp]} />
           <Link className="text-link" href="/">
-            View city map
+            Explore Karachi East
           </Link>
         </section>
         <form className="panel stack" onSubmit={save} onChange={() => setSaved(false)}>
@@ -264,15 +267,29 @@ export function Admin() {
   const { camps, issues, events } = usePreview();
   const [tab, setTab] = useState("Stations");
   const [stale, setStale] = useState(false);
+  const dashboard = useRef<HTMLDivElement>(null);
+  useEntrance(dashboard, tab, ".plot,.entry");
+  const pending = issues.filter((item) => item.status === "Pending").length;
+  const scheduled = events.filter((event) => event.status === "Scheduled").length;
+  const open = camps.filter((camp) => camp.open).length;
   const visible = camps.filter((camp) => !stale || (camp.age !== null && camp.age >= 60));
   return (
     <>
       <ScreenHeading section="Admin" title="Karachi operations" />
-      <p className="mb-5">
-        {camps.filter((camp) => camp.open).length} open stations ·{" "}
-        {issues.filter((issue) => issue.status === "Pending").length} pending reports ·{" "}
-        {events.filter((event) => event.status === "Scheduled").length} scheduled cleanups
-      </p>
+      <div className="overview">
+        <span>
+          <Count value={open} />
+          Open {open === 1 ? "station" : "stations"}
+        </span>
+        <span>
+          <Count value={pending} />
+          Pending {pending === 1 ? "report" : "reports"}
+        </span>
+        <span>
+          <Count value={scheduled} />
+          Scheduled {scheduled === 1 ? "cleanup" : "cleanups"}
+        </span>
+      </div>{" "}
       <div className="tabs">
         {["Stations", "Reports", "Cleanups"].map((name) => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
@@ -280,34 +297,48 @@ export function Admin() {
           </button>
         ))}
       </div>
-      {tab === "Reports" && <Moderation />}
-      {tab === "Cleanups" && <ManageEvents />}
-      {tab === "Stations" && (
-        <section className="stack">
-          <label className="row">
-            <input type="checkbox" checked={stale} onChange={(e) => setStale(e.target.checked)} />
-            Stale checks only
-          </label>
-          {!visible.length && <p>No stale checks.</p>}
-          {visible.map((camp) => (
-            <article className="entry" key={camp.id}>
+      <div className="dashboard" ref={dashboard}>
+        <aside className="analytics" aria-label={tab + " analytics"}>
+          <Analytics tab={tab} />
+        </aside>
+        <div className="records">
+          {tab === "Reports" && <Moderation />}
+          {tab === "Cleanups" && <ManageEvents />}
+          {tab === "Stations" && (
+            <section className="stack">
               <div className="row between wrap">
-                <h3>{camp.name}</h3>
-                <Availability camp={camp} />
+                <h2>Station directory</h2>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={stale}
+                    onChange={(e) => setStale(e.target.checked)}
+                  />
+                  Stale checks only
+                </label>
               </div>
-              <p>
-                {camp.area} · {checkLabel(camp)} ·{" "}
-                {camp.state === "unconfirmed"
-                  ? "Resources unknown"
-                  : "Water " +
-                    (camp.water ? "yes" : "no") +
-                    " · Shade " +
-                    (camp.shade ? "yes" : "no")}
-              </p>
-            </article>
-          ))}
-        </section>
-      )}
+              {!visible.length && <p>No stale checks.</p>}
+              {visible.map((camp) => (
+                <article className="entry" key={camp.id}>
+                  <div className="row between wrap">
+                    <h3>{camp.name}</h3>
+                    <Availability camp={camp} />
+                  </div>
+                  <p>
+                    {camp.area} · {checkLabel(camp)} ·{" "}
+                    {camp.state === "unconfirmed"
+                      ? "Resources unknown"
+                      : "Water " +
+                        (camp.water ? "yes" : "no") +
+                        " · Shade " +
+                        (camp.shade ? "yes" : "no")}
+                  </p>
+                </article>
+              ))}
+            </section>
+          )}
+        </div>
+      </div>{" "}
     </>
   );
 }

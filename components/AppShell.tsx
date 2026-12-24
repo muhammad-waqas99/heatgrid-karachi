@@ -4,11 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Moon, Sun, UserRound } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useEntrance } from "./Motion";
 import { PreviewProvider, usePreview } from "./demo/Preview";
 import { PrimaryNavigation } from "./PrimaryNavigation";
 import { ReminderProvider } from "./Reminder";
-import { developmentFixtureLabel } from "@/lib/fixtures/development";
 
 function Profile() {
   const { workspace } = usePreview();
@@ -37,7 +37,10 @@ function Profile() {
 }
 
 export function AppShell({ children, startedAt }: { children: ReactNode; startedAt: number }) {
-  const home = usePathname() === "/";
+  const pathname = usePathname();
+  const home = pathname === "/";
+  const main = useRef<HTMLElement>(null);
+  useEntrance(main, pathname, ".finder, .screen-heading, .split > *, .dashboard, .entry");
   return (
     <PreviewProvider startedAt={startedAt}>
       <ReminderProvider>
@@ -54,9 +57,11 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
           <PrimaryNavigation />
           <Profile />
         </header>
-        <main id="main-content" tabIndex={-1} className={home ? "home" : "page"}>
+        <main ref={main} id="main-content" tabIndex={-1} className={home ? "home" : "page"}>
           {!home && (
-            <div className="demo-note">{developmentFixtureLabel} · Changes reset on refresh</div>
+            <div className="demo-note">
+              <span className="demo-tag">Demo data</span> Changes reset on refresh
+            </div>
           )}
           {children}
         </main>

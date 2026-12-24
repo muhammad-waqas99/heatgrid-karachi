@@ -17,6 +17,14 @@ For a demo, open Report, enter the citizen preview and submit a sample with a pu
 
 Trip planning supports manual points, opt-in device location and a separate synthetic route. The weather example uses the architecture's 35°C and 50% humidity scenario. Sample availability ages advance while the app is open.
 
+## Karachi East map
+
+Discovery, manual trip points and new report pins use the Karachi East district boundary. The map shades nearby districts for context. The sample Saddar walk, linked reports, community events and staff workspaces retain their original citywide fixtures. District checks in the UI are for discovery and input guidance only.
+
+`components/karachiEast.json` contains the exterior ring of [OpenStreetMap relation 16350242](https://www.openstreetmap.org/relation/16350242), converted to Leaflet latitude and longitude pairs from the [Understand Karachi district dataset](https://github.com/huzaifaasim017/understandkarachi/blob/main/public/data/README.md). Boundary data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), distributed under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
+## Backend integration
+
 Agent 2 owns `lib/`, `hooks/`, `app/api/`, `supabase/` and domain tests as those files are introduced. Publish the V3 types, sanitized public projections and session/data hook signatures before wiring UI. Enforce roles and checked writes in Supabase. Use the V3 migration order and one shared demo project.
 
 Copy `.env.example` to an untracked `.env.local` when connecting services. The two `NEXT_PUBLIC_SUPABASE_*` settings are the project URL and publishable key. Keep `ORS_API_KEY` server-side for the route handler.

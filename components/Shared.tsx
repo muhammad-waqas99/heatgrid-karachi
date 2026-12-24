@@ -48,20 +48,21 @@ export function Weather() {
     <Link className="weather" href="/safety">
       <Sun size={32} strokeWidth={2.2} />
       <span>
-        <b>Karachi · {weather.tempC}°C</b>
+        <b>{weather.tempC}°C</b> <strong>Karachi</strong>
         <small>
           Sample · {age} min ago · Feels like {weather.feelsC}°C
         </small>
         {age !== null && age >= 0 && age <= 30 && weather.heatIndexC !== null ? (
           <small>
-            Shade heat index · {weather.heatIndexC}°C · {weather.band?.replaceAll("_", " ")}
+            Heat index in shade {weather.heatIndexC}°C ·{" "}
+            <em>{weather.band?.replaceAll("_", " ")}</em>
           </small>
         ) : (
           <small>Weather out of date</small>
         )}
       </span>
       <span className="weather-guide">
-        Heat safety <ChevronRight size={16} />
+        <span>Heat safety</span> <ChevronRight size={16} />
       </span>
     </Link>
   );

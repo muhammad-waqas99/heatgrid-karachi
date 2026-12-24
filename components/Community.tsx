@@ -1,5 +1,6 @@
 "use client";
 
+import { Capacity, Analytics } from "./Charts";
 import Link from "next/link";
 import { CalendarDays, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -22,7 +23,10 @@ function EventRow({ event }: { event: Cleanup }) {
         {event.area}
       </p>
       <p>
-        {event.status} · {event.capacity - event.count} places left
+        {event.status} ·{" "}
+        {event.status === "Scheduled"
+          ? event.capacity - event.count + " places left"
+          : event.count + " registered"}
       </p>
     </Link>
   );
@@ -30,14 +34,18 @@ function EventRow({ event }: { event: Cleanup }) {
 
 export function EventList() {
   const { events, camps } = usePreview();
-  const [upcoming, setUpcoming] = useState(false);
+  const [upcoming, setUpcoming] = useState(true);
   const filtered = events
     .filter((event) => !upcoming || event.status === "Scheduled")
-    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    .sort(
+      (a, b) =>
+        Number(b.status === "Scheduled") - Number(a.status === "Scheduled") ||
+        Date.parse(a.start) - Date.parse(b.start),
+    );
   return (
     <>
       <ScreenHeading section="Community Action" title="Community cleanups" />
-      <div className="split">
+      <div className="split event-list">
         <section>
           <label className="row mb-4">
             <input
@@ -61,6 +69,7 @@ export function EventList() {
         </section>
         <div className="stack">
           <Weather />
+          <Analytics tab="Cleanups" />
           <h2>Organizing a cleanup</h2>
           <p>
             Report a waste hotspot so a coordinator can review it and schedule a community event.
@@ -168,6 +177,7 @@ export function EventDetails({ id }: { id: string }) {
           <p aria-live="polite">
             {event.status} · {event.count} of {event.capacity} joined
           </p>
+          <Capacity event={event} />
           {event.summary && <p>{event.summary}</p>}
           {open &&
             (workspace === "Citizen" ? (
@@ -231,8 +241,12 @@ export function Activity() {
             .filter((item) => item.own)
             .map((item) => (
               <Link className="entry" key={item.id} href={"/reports/" + item.id}>
-                <h3>{item.area}</h3>
-                {item.name} · {item.status}
+                <h3>{item.name}</h3>
+                <div className="row between wrap">
+                  {item.area}
+                  <span className="badge">{item.status}</span>
+                </div>
+                <small>{stamp(item.updated)}</small>
               </Link>
             ))}
           <Link className="btn" href="/reports/new">

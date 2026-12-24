@@ -9,10 +9,13 @@ export interface MapItem extends Place {
 }
 
 export interface MapProps {
+  east?: boolean;
+  recenter?: number;
   items: MapItem[];
   selected?: string;
   focus?: Point;
   pins?: Point[];
+  pinLabels?: string[];
   route?: Point[];
   onSelect?: (id: string) => void;
   onPin?: (point: Point) => void;

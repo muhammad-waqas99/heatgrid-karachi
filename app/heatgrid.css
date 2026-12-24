@@ -27,11 +27,11 @@
   --chart-purple: light-dark(#73539c, #c6a5ff);
   --chart-rust: light-dark(#a3452b, #ffad97);
 
-  --hg-canvas: light-dark(#f3f6f9, #0c1621);
-  --hg-surface: light-dark(#ffffff, #162536);
+  --hg-canvas: light-dark(var(--limestone), #0b232a);
+  --hg-surface: light-dark(#ffffff, var(--ink));
   --hg-ink: light-dark(var(--ink), var(--limestone));
   --hg-muted: light-dark(#506175, #b8c9dc);
-  --hg-border: light-dark(#8799ac, #7c92aa);
+  --hg-border: light-dark(#71859a, #7c92aa);
   --hg-action: light-dark(#00625a, #80dfcb);
   --hg-on-action: light-dark(#ffffff, #0b232a);
   --hg-hover: light-dark(#00544d, #9deada);

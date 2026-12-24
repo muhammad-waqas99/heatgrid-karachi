@@ -2,16 +2,38 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Moon, Sun, UserRound } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useEntrance } from "./Motion";
-import { PreviewProvider, usePreview } from "./demo/Preview";
+import { roleHomePaths } from "@/lib/auth";
+import { LiveProvider } from "./LiveProvider";
+import { Caption, WorkspaceNotice } from "./DataNotice";
+import { liveMode, PreviewProvider, usePreview } from "./demo/Preview";
 import { PrimaryNavigation } from "./PrimaryNavigation";
 import { ReminderProvider } from "./Reminder";
 
 function Profile() {
-  const { workspace } = usePreview();
+  const { workspace, live, setWorkspace } = usePreview();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const session = live?.auth.session;
+  const role = session?.status === "authenticated" ? session.profile.role : undefined;
+  async function logout() {
+    if (live) {
+      const result = await live.auth.signOut();
+      if (!result.ok) {
+        setError(result.error.message);
+        router.replace("/login");
+        return;
+      }
+    } else setWorkspace(undefined);
+    setOpen(false);
+    router.replace("/");
+  }
   const [dark, setDark] = useState<boolean>();
   function toggle() {
     const next = !(dark ?? window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -28,10 +50,61 @@ function Profile() {
         <Moon />
         <Sun />
       </button>
-      <Link className="btn" href="/login">
-        <UserRound size={18} />
-        {workspace ?? "Sign in"}
-      </Link>
+      {workspace || session?.status === "profile_missing" ? (
+        <div
+          ref={menu}
+          className="account-control"
+          onBlur={(event) => {
+            if (!menu.current?.contains(event.relatedTarget)) setOpen(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setOpen(false);
+              trigger.current?.focus();
+            }
+          }}
+        >
+          <button
+            ref={trigger}
+            className="btn"
+            aria-expanded={open}
+            aria-controls="account-panel"
+            onClick={() => setOpen(!open)}
+          >
+            <UserRound size={18} />
+            {workspace ?? "Account"}
+          </button>
+          {open && (
+            <div className="account-popover stack" id="account-panel">
+              <Link
+                className="plain"
+                href={role ? roleHomePaths[role] : "/login"}
+                onClick={() => setOpen(false)}
+              >
+                {role ? "My workspace" : "Account options"}
+              </Link>
+              {!live && (
+                <Link className="plain" href="/login" onClick={() => setOpen(false)}>
+                  Switch preview
+                </Link>
+              )}
+              <button className="btn outline" onClick={logout} disabled={live?.auth.isSubmitting}>
+                {live ? "Log out" : "Exit preview"}
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <Link className="btn" href="/login">
+          <UserRound size={18} />
+          Sign in
+        </Link>
+      )}
+      {error && (
+        <p className="account-popover feedback error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -41,8 +114,9 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
   const home = pathname === "/";
   const main = useRef<HTMLElement>(null);
   useEntrance(main, pathname, ".finder, .screen-heading, .split > *, .dashboard, .entry");
+  const Provider = liveMode ? LiveProvider : PreviewProvider;
   return (
-    <PreviewProvider startedAt={startedAt}>
+    <Provider startedAt={startedAt}>
       <ReminderProvider>
         <a className="skip-link" href="#main-content">
           Skip to content
@@ -60,12 +134,13 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
         <main ref={main} id="main-content" tabIndex={-1} className={home ? "home" : "page"}>
           {!home && (
             <div className="demo-note">
-              <span className="demo-tag">Demo data</span> Changes reset on refresh
+              <Caption />
             </div>
           )}
+          {!home && <WorkspaceNotice />}
           {children}
         </main>
       </ReminderProvider>
-    </PreviewProvider>
+    </Provider>
   );
 }

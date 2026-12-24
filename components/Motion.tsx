@@ -54,7 +54,9 @@ export function usePlot(scope: RefObject<HTMLElement | null>, key: string) {
   useGSAP(
     () => {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      gsap.from(".measure", {
+      const bars = scope.current?.querySelectorAll(".measure");
+      if (!bars?.length) return;
+      gsap.from(bars, {
         scaleX: 0,
         transformOrigin: "left center",
         duration: 0.38,

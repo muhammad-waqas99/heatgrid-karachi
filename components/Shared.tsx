@@ -39,18 +39,33 @@ export function Locate({ onPoint }: { onPoint: (point: Point) => void }) {
   );
 }
 
+export function resourceLabel(value: boolean | null) {
+  return value === null ? "unknown" : value ? "available" : "unavailable";
+}
+
 export function Weather() {
-  const { weather, clock } = usePreview();
+  const { weather, clock, live } = usePreview();
+  if (!weather || weather.tempC === null)
+    return (
+      <Link className="weather weather-unavailable" href="/safety">
+        <Sun size={24} />
+        <span>
+          {live?.data.weather.status === "loading" ? "Loading weather…" : "Weather unavailable"}
+        </span>
+      </Link>
+    );
   const age = weather.modelTime
     ? Math.floor((clock - Date.parse(weather.modelTime)) / 60000)
     : null;
   return (
-    <Link className="weather" href="/safety">
+    <Link className="weather" data-source={weather.source} href="/safety">
       <Sun size={32} strokeWidth={2.2} />
       <span>
         <b>{weather.tempC}°C</b> <strong>Karachi</strong>
         <small>
-          Sample · {age} min ago · Feels like {weather.feelsC}°C
+          {weather.source === "demo" ? "Sample" : "Open-Meteo"}
+          {age === null ? " · Model time unknown" : " · " + age + " min ago"}
+          {weather.feelsC === null ? "" : " · Feels like " + weather.feelsC + "°C"}
         </small>
         {age !== null && age >= 0 && age <= 30 && weather.heatIndexC !== null ? (
           <small>

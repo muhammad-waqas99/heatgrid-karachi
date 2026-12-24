@@ -614,13 +614,18 @@
   .map-space .weather b {
     font-size: 1.05rem;
   }
-  .map-space .weather b::after {
+  .map-space .weather[data-source="demo"] b::after {
     content: "Sample";
     display: block;
     font-size: 0.65rem;
     font-weight: 500;
     line-height: 1;
     color: var(--hg-muted);
+  }
+  .map-space .weather-unavailable {
+    width: 96px;
+    font-size: 0.7rem;
+    line-height: 1.2;
   }
   .map-space .weather > svg {
     width: 21px;
@@ -748,5 +753,36 @@
     to {
       opacity: 0.2;
     }
+  }
+}
+
+.waste-filters {
+  margin-top: 8px;
+  font-size: 0.8rem;
+}
+.waste-filters summary {
+  padding: 8px 0;
+  color: var(--brand);
+  font-weight: 650;
+}
+.waste-filters label {
+  display: grid;
+  grid-template-columns: 65px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.waste-filters select {
+  min-height: 36px;
+  border: 1px solid var(--hg-border);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  width: 100%;
+  background: var(--hg-surface);
+  color: var(--hg-ink);
+}
+@media (max-width: 800px) {
+  .explorer:has(.waste-filters[open]) {
+    min-height: 620px;
   }
 }

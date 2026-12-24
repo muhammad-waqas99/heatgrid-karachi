@@ -1,22 +1,55 @@
 "use client";
 
+import { createCleanup, getCleanupRoster, manageCleanup, reviewReport } from "@/lib/city";
+import type { CleanupParticipant } from "@/lib/database.types";
+import { confirmStation } from "@/lib/relief";
+import { stationStatuses, type StationResources } from "@/lib/types";
+import { useActionId, useMutation } from "./useMutation";
+import { DataNotice } from "./DataNotice";
 import { Analytics, Resources } from "./Charts";
 import { Count, useEntrance } from "./Motion";
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePreview } from "./demo/Preview";
-import { checkLabel, stamp, type Cleanup, type Report } from "./demo/fixtures";
-import { Availability } from "./Shared";
+import { checkLabel, stamp, titleCase, type Cleanup, type Report } from "./demo/fixtures";
+import { Availability, resourceLabel } from "./Shared";
 import { ScreenHeading } from "./ScreenHeading";
 
 export function Operator() {
-  const { camps, setCamps, assignedId } = usePreview();
+  const { camps, setCamps, assignedId, live } = usePreview();
   const camp = camps.find((item) => item.id === assignedId);
   const [saved, setSaved] = useState(false);
+  const mutation = useMutation();
+  if (!camp && live?.data.relief.status === "loading") return null;
   if (!camp) return <p role="alert">No assigned station found.</p>;
-  function save(e: FormEvent<HTMLFormElement>) {
+  async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
+    const record = camp?.record;
+    if (live && camp && record) {
+      const status = stationStatuses.find((item) => item === data.get("status"));
+      if (!status) return;
+      const resources = (key: keyof StationResources) => {
+        const value = data.get(key);
+        return value === "unknown" ? null : value === "yes";
+      };
+      await mutation.run(
+        () =>
+          confirmStation({
+            stationId: camp.id,
+            expectedVersion: record.version,
+            status,
+            water: resources("water"),
+            shade: resources("shade"),
+            cooling: resources("cooling"),
+            ors: resources("ors"),
+            aid: resources("aid"),
+          }),
+        live.refresh,
+        "Station status confirmed.",
+      );
+      return;
+    }
     const checkedAt = Date.now();
     setCamps((previous) =>
       previous.map((item) =>
@@ -42,34 +75,93 @@ export function Operator() {
       <div className="split">
         <section className="stack">
           <h2>{camp.area}</h2>
-          <p>{camp.hours}</p>
+          <p>
+            {camp.hours || "Operating hours unknown"}
+            {camp.record?.isDemo && " · Demo station"}
+          </p>
           <p>
             <Availability camp={camp} /> · {checkLabel(camp)}
           </p>
           <p>
-            Water {camp.water ? "available" : "unavailable"} · Shade{" "}
-            {camp.shade ? "available" : "unavailable"}
+            Water {resourceLabel(camp.water)} · Shade or cooling {resourceLabel(camp.shade)}
           </p>
+          {camp.checkedAt && (
+            <small>Last confirmed {stamp(new Date(camp.checkedAt).toISOString())}</small>
+          )}
           <Resources camps={[camp]} />
           <Link className="text-link" href="/">
             Explore Karachi East
           </Link>
         </section>
-        <form className="panel stack" onSubmit={save} onChange={() => setSaved(false)}>
+        <form
+          key={camp.record?.version}
+          className="panel stack"
+          onSubmit={save}
+          onChange={() => {
+            setSaved(false);
+            mutation.clear();
+          }}
+        >
           <h2>Confirm station status</h2>
-          <label className="row">
-            <input type="checkbox" name="open" defaultChecked={camp.open} />
-            Station open
-          </label>
-          <label className="row">
-            <input type="checkbox" name="water" defaultChecked={camp.water} />
-            Water available
-          </label>
-          <label className="row">
-            <input type="checkbox" name="shade" defaultChecked={camp.shade} />
-            Shade available
-          </label>
-          <button className="btn">Update demo station</button>
+          {live && camp.record ? (
+            <>
+              <label className="field">
+                Operating status
+                <select name="status" defaultValue={camp.state}>
+                  {stationStatuses.map((status) => (
+                    <option key={status} value={status}>
+                      {titleCase(status)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(["water", "shade", "cooling", "ors", "aid"] as const).map((resource) => {
+                const value = camp.record?.[resource];
+                return (
+                  <label className="field" key={resource}>
+                    {resource === "ors"
+                      ? "ORS"
+                      : resource === "aid"
+                        ? "First aid"
+                        : titleCase(resource)}
+                    <select
+                      name={resource}
+                      defaultValue={value == null ? "unknown" : value ? "yes" : "no"}
+                    >
+                      <option value="unknown">Unknown</option>
+                      <option value="yes">Available</option>
+                      <option value="no">Unavailable</option>
+                    </select>
+                  </label>
+                );
+              })}
+            </>
+          ) : (
+            <>
+              <label className="row">
+                <input type="checkbox" name="open" defaultChecked={camp.open} />
+                Station open
+              </label>
+              <label className="row">
+                <input type="checkbox" name="water" defaultChecked={camp.water === true} />
+                Water available
+              </label>
+              <label className="row">
+                <input type="checkbox" name="shade" defaultChecked={camp.shade === true} />
+                Shade available
+              </label>
+            </>
+          )}
+          <button className="btn" disabled={mutation.pending}>
+            {mutation.pending
+              ? "Updating…"
+              : live
+                ? "Confirm station status"
+                : "Update demo station"}
+          </button>
+          {mutation.message && (
+            <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
+          )}
           {saved && <p role="status">Updated in this demo. The map now reflects this check.</p>}
         </form>
       </div>
@@ -78,9 +170,11 @@ export function Operator() {
 }
 
 function Schedule({ report }: { report: Report }) {
-  const { setEvents, setIssues } = usePreview();
+  const { setEvents, setIssues, live } = usePreview();
+  const actionId = useActionId();
+  const mutation = useMutation();
   const [error, setError] = useState("");
-  function create(e: FormEvent<HTMLFormElement>) {
+  async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     const start = String(data.get("start")) + ":00+05:00";
@@ -93,6 +187,24 @@ function Schedule({ report }: { report: Report }) {
       !(Date.parse(start) > Date.now() && Date.parse(end) > Date.parse(start))
     ) {
       return setError("Enter a title, a public venue and a future start followed by a later end.");
+    }
+    setError("");
+    if (live) {
+      if (report.version === undefined) return;
+      const input = {
+        reportId: report.id,
+        expectedReportVersion: report.version,
+        title: name,
+        venue: area,
+        lat: Number(report.point[0].toFixed(3)),
+        lng: Number(report.point[1].toFixed(3)),
+        startsAt: new Date(start).toISOString(),
+        endsAt: new Date(end).toISOString(),
+        capacity: Number(data.get("capacity")),
+      };
+      const id = actionId(input);
+      await mutation.run(() => createCleanup({ ...input, id }), live.refresh, "Cleanup scheduled.");
+      return;
     }
     const event: Cleanup = {
       id: crypto.randomUUID(),
@@ -141,15 +253,37 @@ function Schedule({ report }: { report: Report }) {
           <input type="number" name="capacity" min="1" step="1" required />
         </label>
         {error && <p role="alert">{error}</p>}
-        <button className="btn">Create demo cleanup</button>
+        {mutation.message && (
+          <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
+        )}
+        <button className="btn" disabled={mutation.pending}>
+          {mutation.pending ? "Scheduling…" : live ? "Schedule cleanup" : "Create demo cleanup"}
+        </button>
       </form>
     </details>
   );
 }
 
 function Moderation() {
-  const { issues, setIssues } = usePreview();
-  function review(id: string, status: "Verified" | "Rejected") {
+  const { issues, setIssues, live } = usePreview();
+  const mutation = useMutation();
+  const reports = live ? issues.filter((item) => item.version !== undefined) : issues;
+  async function review(report: Report, status: "Verified" | "Rejected") {
+    const { id, version } = report;
+    if (live) {
+      if (version === undefined) return;
+      await mutation.run(
+        () =>
+          reviewReport({
+            id,
+            expectedVersion: version,
+            action: status === "Verified" ? "verify" : "reject",
+          }),
+        live.refresh,
+        "Report " + status.toLowerCase() + ".",
+      );
+      return;
+    }
     setIssues((previous) =>
       previous.map((item) =>
         item.id === id && item.status === "Pending"
@@ -164,10 +298,15 @@ function Moderation() {
       <p>
         Check for duplicates, sensitive details and a suitable public location before verification.
       </p>
-      {issues.map((item) => (
+      {mutation.message && (
+        <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
+      )}
+      {!reports.length && (!live || live.admin.status === "ready") && <p>No reports to review.</p>}
+      {reports.map((item) => (
         <article key={item.id} className="entry">
           <small>
             {item.status} · {item.severity} severity · {stamp(item.created)}
+            {item.isDemo && " · Demo report"}
           </small>
           <h3>
             <Link href={"/reports/" + item.id}>
@@ -177,10 +316,18 @@ function Moderation() {
           <p>{item.description}</p>
           {item.status === "Pending" && (
             <div className="row">
-              <button className="btn" onClick={() => review(item.id, "Verified")}>
+              <button
+                className="btn"
+                disabled={mutation.pending}
+                onClick={() => review(item, "Verified")}
+              >
                 Verify
               </button>
-              <button className="btn outline" onClick={() => review(item.id, "Rejected")}>
+              <button
+                className="btn outline"
+                disabled={mutation.pending}
+                onClick={() => review(item, "Rejected")}
+              >
                 Reject
               </button>
             </div>
@@ -193,12 +340,26 @@ function Moderation() {
 }
 
 function ManageEvents() {
-  const { events, setEvents, setIssues } = usePreview();
+  const { events, setEvents, setIssues, live } = usePreview();
+  const mutation = useMutation();
   const [error, setError] = useState("");
-  function manage(event: Cleanup, complete: boolean, now: Date, summary?: string) {
+  async function manage(event: Cleanup, complete: boolean, now: Date, summary?: string) {
     setError("");
     if (complete && (!summary || now.getTime() < Date.parse(event.start))) {
       return setError("Completion requires a summary and an event that has started.");
+    }
+    if (live) {
+      if (event.version === undefined) return;
+      const request = { id: event.id, expectedVersion: event.version };
+      await mutation.run(
+        () =>
+          complete && summary
+            ? manageCleanup({ ...request, action: "complete", summary })
+            : manageCleanup({ ...request, action: "cancel" }),
+        live.refresh,
+        complete ? "Cleanup completed and report resolved." : "Cleanup cancelled.",
+      );
+      return;
     }
     setEvents((previous) =>
       previous.map((item) =>
@@ -218,6 +379,12 @@ function ManageEvents() {
   return (
     <section className="stack">
       <h2>Cleanup coordination</h2>
+      {mutation.message && (
+        <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
+      )}
+      {!events.length && (!live || live.data.publicLayers.status === "ready") && (
+        <p>No cleanup events yet.</p>
+      )}
       {error && <p role="alert">{error}</p>}
       {events.map((event) => (
         <article key={event.id} className="entry">
@@ -227,7 +394,8 @@ function ManageEvents() {
           <p>
             {event.status} · {stamp(event.start)} · {event.count} of {event.capacity} joined
           </p>
-          {event.status === "Scheduled" && (
+          {live && <Roster id={event.id} />}
+          {event.status === "Scheduled" && (!live || event.version !== undefined) && (
             <form
               className="stack"
               onSubmit={(e) => {
@@ -245,10 +413,13 @@ function ManageEvents() {
                 <textarea required maxLength={500} name="summary" />
               </label>
               <div className="row wrap">
-                <button className="btn">Complete and resolve</button>
+                <button className="btn" disabled={mutation.pending}>
+                  Complete and resolve
+                </button>
                 <button
                   className="btn outline"
                   type="button"
+                  disabled={mutation.pending}
                   onClick={() => manage(event, false, new Date())}
                 >
                   Cancel event
@@ -264,7 +435,7 @@ function ManageEvents() {
 }
 
 export function Admin() {
-  const { camps, issues, events } = usePreview();
+  const { camps, issues, events, live } = usePreview();
   const [tab, setTab] = useState("Stations");
   const [stale, setStale] = useState(false);
   const dashboard = useRef<HTMLDivElement>(null);
@@ -272,24 +443,28 @@ export function Admin() {
   const pending = issues.filter((item) => item.status === "Pending").length;
   const scheduled = events.filter((event) => event.status === "Scheduled").length;
   const open = camps.filter((camp) => camp.open).length;
+  const hasSnapshot =
+    !live || Boolean(live.admin.data && live.data.relief.data && live.data.publicLayers.data);
   const visible = camps.filter((camp) => !stale || (camp.age !== null && camp.age >= 60));
   return (
     <>
       <ScreenHeading section="Admin" title="Karachi operations" />
-      <div className="overview">
-        <span>
-          <Count value={open} />
-          Open {open === 1 ? "station" : "stations"}
-        </span>
-        <span>
-          <Count value={pending} />
-          Pending {pending === 1 ? "report" : "reports"}
-        </span>
-        <span>
-          <Count value={scheduled} />
-          Scheduled {scheduled === 1 ? "cleanup" : "cleanups"}
-        </span>
-      </div>{" "}
+      {hasSnapshot && (
+        <div className="overview">
+          <span>
+            <Count value={open} />
+            Open {open === 1 ? "station" : "stations"}
+          </span>
+          <span>
+            <Count value={pending} />
+            Pending {pending === 1 ? "report" : "reports"}
+          </span>
+          <span>
+            <Count value={scheduled} />
+            Scheduled {scheduled === 1 ? "cleanup" : "cleanups"}
+          </span>
+        </div>
+      )}
       <div className="tabs">
         {["Stations", "Reports", "Cleanups"].map((name) => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
@@ -299,7 +474,7 @@ export function Admin() {
       </div>
       <div className="dashboard" ref={dashboard}>
         <aside className="analytics" aria-label={tab + " analytics"}>
-          <Analytics tab={tab} />
+          {hasSnapshot && <Analytics tab={tab} />}
         </aside>
         <div className="records">
           {tab === "Reports" && <Moderation />}
@@ -317,7 +492,9 @@ export function Admin() {
                   Stale checks only
                 </label>
               </div>
-              {!visible.length && <p>No stale checks.</p>}
+              {!visible.length && (!live || live.data.relief.status === "ready") && (
+                <p>{stale ? "No stale checks." : "No stations available."}</p>
+              )}
               {visible.map((camp) => (
                 <article className="entry" key={camp.id}>
                   <div className="row between wrap">
@@ -329,9 +506,9 @@ export function Admin() {
                     {camp.state === "unconfirmed"
                       ? "Resources unknown"
                       : "Water " +
-                        (camp.water ? "yes" : "no") +
+                        resourceLabel(camp.water) +
                         " · Shade " +
-                        (camp.shade ? "yes" : "no")}
+                        resourceLabel(camp.shade)}
                   </p>
                 </article>
               ))}
@@ -340,5 +517,41 @@ export function Admin() {
         </div>
       </div>{" "}
     </>
+  );
+}
+
+function Roster({ id }: { id: string }) {
+  const mutation = useMutation();
+  const [members, setMembers] = useState<readonly CleanupParticipant[]>();
+  async function load() {
+    await mutation.run(
+      async () => {
+        const result = await getCleanupRoster(id);
+        if (result.ok) setMembers(result.data);
+        return result;
+      },
+      async () => {},
+      "Roster loaded.",
+    );
+  }
+  return (
+    <div className="stack roster">
+      <button className="plain" disabled={mutation.pending} onClick={load}>
+        {members ? "Refresh roster" : "View roster"}
+      </button>
+      {mutation.message?.error && <DataNotice error>{mutation.message.text}</DataNotice>}
+      {members &&
+        (members.length ? (
+          <ul>
+            {members.map((member) => (
+              <li key={member.userId}>
+                {member.userId} · {member.state}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No registrations.</p>
+        ))}
+    </div>
   );
 }

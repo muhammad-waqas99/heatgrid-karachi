@@ -18,8 +18,10 @@ export interface Place {
 }
 
 export interface Station extends Place {
-  water: boolean;
-  shade: boolean;
+  water: boolean | null;
+  shade: boolean | null;
+  record?: PublicStation;
+  syncStale?: boolean;
   open: boolean;
   age: number | null;
   source: PublicStation["source"];
@@ -30,6 +32,8 @@ export interface Station extends Place {
 
 export interface Report extends Place {
   severity: string;
+  version?: number;
+  isDemo?: boolean;
   description: string;
   status: Capitalize<ReportStatus>;
   own?: boolean;
@@ -39,6 +43,8 @@ export interface Report extends Place {
 
 export interface Cleanup extends Place {
   report: string;
+  version?: number;
+  isDemo?: boolean;
   start: string;
   end: string;
   capacity: number;
@@ -50,16 +56,16 @@ export interface Cleanup extends Place {
 
 export const center: Point = [24.869, 67.043];
 
-const labels: Record<ReportCategory, string> = {
+export const reportLabels: Record<ReportCategory, string> = {
   garbage_accumulation: "Garbage accumulation",
   illegal_dumping: "Illegal dumping",
   blocked_drainage: "Blocked drainage",
   public_space_cleanliness: "Public-space cleanliness",
   water_station_hygiene: "Water-station hygiene",
 };
-export const categories = reportCategories.map((category) => labels[category]);
+export const categories = reportCategories.map((category) => reportLabels[category]);
 
-function titleCase<T extends string>(text: T) {
+export function titleCase<T extends string>(text: T) {
   return (text.charAt(0).toUpperCase() + text.slice(1)) as Capitalize<T>;
 }
 
@@ -75,9 +81,10 @@ export function createPreview(start: number) {
       source: item.source,
       state: item.status,
       hours: item.hours,
-      water: item.water === true,
-      shade: item.shade === true || item.cooling === true,
+      water: item.water,
+      shade: item.shade === true || item.cooling === true ? true : (item.shade ?? item.cooling),
       open: item.status === "open",
+      checkedAt: Number.isFinite(checked) ? checked : undefined,
       age: checked <= start ? Math.floor((start - checked) / 60000) : null,
     };
   });
@@ -87,7 +94,7 @@ export function createPreview(start: number) {
     const event = city.publicLayers.cleanups.find((event) => event.reportId === item.id);
     return {
       id: item.id,
-      name: labels[item.category],
+      name: reportLabels[item.category],
       area: event?.venue ?? "Karachi",
       point: [Number(place.lat.toFixed(3)), Number(place.lng.toFixed(3))],
       severity: titleCase(item.severity),
@@ -119,7 +126,11 @@ export function createPreview(start: number) {
 
 export function checkLabel(camp: Station) {
   return (
-    (camp.source === "operator" ? "Operator" : "Sample") +
+    (camp.source === "operator"
+      ? "Operator"
+      : camp.record && !camp.record.isDemo
+        ? "Initial record"
+        : "Sample") +
     " · " +
     (camp.age === null ? "No check" : camp.age + " min ago")
   );
@@ -157,14 +168,19 @@ export function stamp(date: string) {
 
 export function available(station: Station) {
   return (
-    station.open && station.age !== null && station.age < 30 && (station.water || station.shade)
+    !station.syncStale &&
+    station.open &&
+    station.age !== null &&
+    station.age < 30 &&
+    (station.water === true || station.shade === true)
   );
 }
 
 export function status(station: Station) {
-  if (station.state === "unconfirmed" || station.age === null) return "Unconfirmed";
+  if (station.state === "unconfirmed") return "Unconfirmed";
   if (station.state === "temporary") return "Temporary";
   if (!station.open) return "Closed";
-  if (station.age >= 60) return "Stale";
+  if (station.age === null) return "Unconfirmed";
+  if (station.syncStale || station.age >= 60) return "Stale";
   return station.age >= 30 ? "Check first" : "Open";
 }

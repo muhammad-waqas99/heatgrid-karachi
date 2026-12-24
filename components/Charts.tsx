@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { usePreview } from "./demo/Preview";
-import { available, categories, type Cleanup, type Station } from "./demo/fixtures";
+import { available, categories, type Cleanup, type Report, type Station } from "./demo/fixtures";
 import { Count, usePlot } from "./Motion";
 
 type Row = [label: string, value: number, tone?: string];
@@ -178,6 +178,39 @@ export function Analytics({ tab }: { tab: string }) {
           ],
           ["60 min or more", camps.filter((c) => c.age !== null && c.age >= 60).length, "rust"],
           ["Unknown", camps.filter((c) => c.age === null).length, "grey"],
+        ]}
+      />
+    </>
+  );
+}
+
+export function CitizenCharts({ reports, joined }: { reports: Report[]; joined: Cleanup[] }) {
+  return (
+    <>
+      <Bars
+        title="My report status"
+        total={reports.length}
+        unit="reports"
+        rows={[
+          ["Pending", reports.filter((item) => item.status === "Pending").length, "gold"],
+          [
+            "Verified or scheduled",
+            reports.filter((item) => item.status === "Verified" || item.status === "Scheduled")
+              .length,
+            "blue",
+          ],
+          ["Resolved", reports.filter((item) => item.status === "Resolved").length, "teal"],
+          ["Rejected", reports.filter((item) => item.status === "Rejected").length, "rust"],
+        ]}
+      />
+      <Bars
+        title="My cleanup registrations"
+        total={joined.length}
+        unit="events"
+        rows={[
+          ["Scheduled", joined.filter((item) => item.status === "Scheduled").length, "purple"],
+          ["Completed", joined.filter((item) => item.status === "Completed").length, "teal"],
+          ["Cancelled", joined.filter((item) => item.status === "Cancelled").length, "grey"],
         ]}
       />
     </>

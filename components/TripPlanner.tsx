@@ -165,7 +165,10 @@ export function TripPlanner() {
               {stops.map((camp) => (
                 <div key={camp.id} className="entry">
                   <h3>{camp.name}</h3>
-                  <small>Within 300 m of the sample line · {checkLabel(camp)}</small>
+                  <small>
+                    Within 300 m of the sample line · {checkLabel(camp)}
+                    {camp.record?.isDemo && " · Demo station"}
+                  </small>
                 </div>
               ))}
             </>

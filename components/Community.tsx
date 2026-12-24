@@ -1,6 +1,9 @@
 "use client";
 
-import { Capacity, Analytics } from "./Charts";
+import { setParticipation } from "@/lib/city";
+import { useMutation } from "./useMutation";
+import { DataNotice } from "./DataNotice";
+import { Capacity, Analytics, CitizenCharts } from "./Charts";
 import Link from "next/link";
 import { CalendarDays, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -23,7 +26,8 @@ function EventRow({ event }: { event: Cleanup }) {
         {event.area}
       </p>
       <p>
-        {event.status} ·{" "}
+        {event.status}
+        {event.isDemo && " · Demo event"} ·{" "}
         {event.status === "Scheduled"
           ? event.capacity - event.count + " places left"
           : event.count + " registered"}
@@ -87,7 +91,7 @@ function Missing({ title }: { title: string }) {
   return (
     <>
       <ScreenHeading title={title} section="Unavailable" />
-      <p>This record is private or unavailable in the current demo.</p>
+      <p>This record is private or unavailable for this account.</p>
       <Link href="/" className="plain">
         Return to city map
       </Link>
@@ -96,10 +100,24 @@ function Missing({ title }: { title: string }) {
 }
 
 export function ReportDetails({ id }: { id: string }) {
-  const { issues, events, workspace } = usePreview();
+  const { issues, events, workspace, live } = usePreview();
   const report = issues.find((item) => item.id === id);
   const event = events.find((item) => item.report === id && item.status !== "Cancelled");
-  const privateView = workspace === "Admin" || (workspace === "Citizen" && report?.own);
+  const privateView = Boolean(
+    report &&
+    (live
+      ? report.version !== undefined
+      : workspace === "Admin" || (workspace === "Citizen" && report.own)),
+  );
+  if (
+    !report &&
+    live &&
+    (live.auth.session.status === "loading" ||
+      live.data.publicLayers.status === "loading" ||
+      live.data.ownActivity?.status === "loading" ||
+      (workspace === "Admin" && live.admin.status === "loading"))
+  )
+    return <DataNotice loading>Loading report…</DataNotice>;
   if (!report || (!privateView && ["Pending", "Rejected"].includes(report.status)))
     return <Missing title="Report unavailable" />;
   return (
@@ -110,6 +128,7 @@ export function ReportDetails({ id }: { id: string }) {
           <h2>{report.area}</h2>
           <p>
             {report.status} · {report.severity} severity, reported by citizen
+            {report.isDemo && " · Demo report"}
           </p>
           {privateView && <p>{report.description}</p>}
           <small>
@@ -131,8 +150,9 @@ export function ReportDetails({ id }: { id: string }) {
 }
 
 export function EventDetails({ id }: { id: string }) {
-  const { events, setEvents, camps, workspace, setWorkspace } = usePreview();
+  const { events, setEvents, camps, workspace, setWorkspace, live } = usePreview();
   const event = events.find((item) => item.id === id);
+  const mutation = useMutation();
   const [now, setNow] = useState<number>();
   useEffect(() => {
     const update = () => setNow(Date.now());
@@ -140,6 +160,8 @@ export function EventDetails({ id }: { id: string }) {
     const timer = setInterval(update, 10000);
     return () => clearInterval(timer);
   }, []);
+  if (!event && live?.data.publicLayers.status === "loading")
+    return <DataNotice loading>Loading cleanup…</DataNotice>;
   if (!event) return <Missing title="Cleanup unavailable" />;
   const nearby = camps
     .filter(available)
@@ -148,8 +170,16 @@ export function EventDetails({ id }: { id: string }) {
     .sort((a, b) => a.offset - b.offset)
     .slice(0, 3);
   const open = now && event.status === "Scheduled" && Date.parse(event.start) > now;
-  function toggle() {
-    if (workspace !== "Citizen") return;
+  async function toggle() {
+    if (workspace !== "Citizen" || !event) return;
+    if (live) {
+      await mutation.run(
+        () => setParticipation({ eventId: id, action: event.joined ? "leave" : "join" }),
+        live.refresh,
+        event.joined ? "You withdrew from this cleanup." : "Your place is reserved.",
+      );
+      return;
+    }
     setEvents((previous) =>
       previous.map((item) => {
         if (
@@ -176,28 +206,46 @@ export function EventDetails({ id }: { id: string }) {
           </p>
           <p aria-live="polite">
             {event.status} · {event.count} of {event.capacity} joined
+            {event.isDemo && " · Demo event"}
           </p>
           <Capacity event={event} />
           {event.summary && <p>{event.summary}</p>}
           {open &&
             (workspace === "Citizen" ? (
               event.joined || event.count < event.capacity ? (
-                <button className="btn" onClick={toggle}>
+                <button
+                  className="btn"
+                  onClick={toggle}
+                  disabled={
+                    mutation.pending || (!!live && live.data.ownActivity?.status !== "ready")
+                  }
+                >
                   {event.joined ? "Withdraw from cleanup" : "Join cleanup"}
                 </button>
               ) : (
                 <p>Event full</p>
+              )
+            ) : live ? (
+              live.auth.session.status === "guest" ? (
+                <Link className="btn" href={"/login?next=" + encodeURIComponent("/cleanups/" + id)}>
+                  Sign in to join
+                </Link>
+              ) : (
+                <small>Cleanup registration is available to citizen accounts.</small>
               )
             ) : (
               <button className="btn" onClick={() => setWorkspace("Citizen")}>
                 Open citizen preview to join
               </button>
             ))}
+          {mutation.message && (
+            <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
+          )}
           <Link className="text-link" href={"/reports/" + event.report}>
             View linked report
           </Link>
           <Weather />
-          <small>Check local conditions before setting out. Weather shown is a sample.</small>
+          <small>Check local conditions before setting out.</small>
         </div>
         <section className="stack">
           <MapLoader
@@ -219,7 +267,10 @@ export function EventDetails({ id }: { id: string }) {
                 {[camp.water && "Water", camp.shade && "Shade"].filter(Boolean).join(" and ")} ·{" "}
                 {metres(offset)} straight-line
               </p>
-              <small>{checkLabel(camp)} · Simulated</small>
+              <small>
+                {checkLabel(camp)}
+                {(!live || camp.record?.isDemo) && " · Demo station"}
+              </small>
             </div>
           ))}
         </section>
@@ -229,39 +280,52 @@ export function EventDetails({ id }: { id: string }) {
 }
 
 export function Activity() {
-  const { issues, events } = usePreview();
+  const { issues, events, live } = usePreview();
+  const reports = issues.filter((item) => item.own);
   const joined = events.filter((item) => item.joined);
   return (
     <>
       <ScreenHeading section="Citizen" title="My activity" />
+      {(!live || live.data.ownActivity?.data) && (
+        <div className="activity-metrics">
+          <CitizenCharts reports={reports} joined={joined} />
+        </div>
+      )}
       <div className="split">
         <section className="stack">
-          <h2>My reports</h2>
-          {issues
-            .filter((item) => item.own)
-            .map((item) => (
-              <Link className="entry" key={item.id} href={"/reports/" + item.id}>
-                <h3>{item.name}</h3>
-                <div className="row between wrap">
-                  {item.area}
-                  <span className="badge">{item.status}</span>
-                </div>
-                <small>{stamp(item.updated)}</small>
-              </Link>
-            ))}
-          <Link className="btn" href="/reports/new">
-            New report
-          </Link>
+          <div className="row between wrap">
+            <h2>My reports</h2>
+            <Link className="btn" href="/reports/new">
+              New report
+            </Link>
+          </div>
+          {!reports.length && (!live || live.data.ownActivity?.status === "ready") && (
+            <p>Your submitted reports will appear here.</p>
+          )}
+          {reports.map((item) => (
+            <Link className="entry" key={item.id} href={"/reports/" + item.id}>
+              <h3>{item.name}</h3>
+              <div className="row between wrap">
+                {item.area}
+                <span className="badge">{item.status}</span>
+              </div>
+              <small>{stamp(item.updated)}</small>
+            </Link>
+          ))}
         </section>
         <section className="stack">
-          <h2>My cleanups</h2>
-          {!joined.length && <p>You have no joined cleanups.</p>}
+          <div className="row between wrap">
+            <h2>My cleanups</h2>
+            <Link className="plain" href="/cleanups">
+              Browse cleanups
+            </Link>
+          </div>
+          {!joined.length && (!live || live.data.ownActivity?.status === "ready") && (
+            <p>You have no joined cleanups.</p>
+          )}
           {joined.map((item) => (
             <EventRow key={item.id} event={item} />
           ))}
-          <Link className="text-link" href="/cleanups">
-            Browse cleanups
-          </Link>
         </section>
       </div>
     </>

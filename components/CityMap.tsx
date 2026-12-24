@@ -27,6 +27,7 @@ import { MapLoader, type MapItem } from "./MapLoader";
 import { usePreview } from "./demo/Preview";
 import {
   available,
+  categories,
   checkLabel,
   distance,
   metres,
@@ -34,13 +35,13 @@ import {
   type Layer,
   type Point,
 } from "./demo/fixtures";
-import { Availability, Locate, Weather } from "./Shared";
+import { Availability, Locate, resourceLabel, Weather } from "./Shared";
 
 const icons = { Water: Droplet, Shade: Umbrella, Waste: TriangleAlert, Cleanups: CalendarDays };
 const layers = Object.keys(icons) as Layer[];
 
 export function CityMap() {
-  const { camps, events, issues, setDestination } = usePreview();
+  const { camps, events, publicReports, live, setDestination } = usePreview();
   const [filters, setFilters] = useState<Layer[]>(["Water", "Shade"]);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -49,6 +50,9 @@ export function CityMap() {
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
   const [fresh, setFresh] = useState(false);
+  const [wasteCategory, setWasteCategory] = useState("");
+  const [wasteSeverity, setWasteSeverity] = useState("");
+  const [wasteStatus, setWasteStatus] = useState("Active");
   const [recenter, setRecenter] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [legend, setLegend] = useState(false);
@@ -63,8 +67,17 @@ export function CityMap() {
     items.push({ ...camp, layer: water ? "Water" : "Shade", inactive: !available(camp) });
   }
   if (filters.includes("Waste")) {
-    for (const report of issues) {
-      if (["Verified", "Scheduled"].includes(report.status))
+    for (const report of publicReports) {
+      if (
+        (wasteCategory && report.name !== wasteCategory) ||
+        (wasteSeverity && report.severity !== wasteSeverity)
+      )
+        continue;
+      if (
+        wasteStatus === "Resolved"
+          ? report.status === "Resolved"
+          : ["Verified", "Scheduled"].includes(report.status)
+      )
         items.push({
           id: report.id,
           name: report.name,
@@ -99,7 +112,7 @@ export function CityMap() {
     );
   const current = results.find((item) => item.id === selected);
   const camp = camps.find((item) => item.id === current?.id);
-  const issue = issues.find((item) => item.id === current?.id);
+  const issue = publicReports.find((item) => item.id === current?.id);
   const event = events.find((item) => item.id === current?.id);
 
   useEntrance(root, filters.join() + fresh + showList + collapsed, ".result");
@@ -141,6 +154,9 @@ export function CityMap() {
     setFilters(["Water", "Shade"]);
     setQuery("");
     setFresh(false);
+    setWasteStatus("Active");
+    setWasteCategory("");
+    setWasteSeverity("");
     setSelected("");
     setPicking(false);
     setOrigin(undefined);
@@ -176,7 +192,9 @@ export function CityMap() {
         <div className="finder">
           <div className="finder-title">
             <h1>Karachi East</h1>
-            <span className="demo-tag">Demo data</span>
+            <span className={live ? "data-tag" : "demo-tag"}>
+              {live ? "Supabase source" : "Demo data"}
+            </span>
             <button className="plain" onClick={reset}>
               <RotateCcw size={15} />
               Reset
@@ -212,7 +230,55 @@ export function CityMap() {
               );
             })}
           </div>
-        </div>{" "}
+          {filters.includes("Waste") && (
+            <details className="waste-filters">
+              <summary>Waste filters</summary>
+              <label>
+                Status
+                <select
+                  value={wasteStatus}
+                  onChange={(e) => {
+                    setWasteStatus(e.target.value);
+                    setSelected("");
+                  }}
+                >
+                  <option>Active</option>
+                  <option>Resolved</option>
+                </select>
+              </label>
+              <label>
+                Category
+                <select
+                  value={wasteCategory}
+                  onChange={(e) => {
+                    setWasteCategory(e.target.value);
+                    setSelected("");
+                  }}
+                >
+                  <option value="">All categories</option>
+                  {categories.map((category) => (
+                    <option key={category}>{category}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Severity
+                <select
+                  value={wasteSeverity}
+                  onChange={(e) => {
+                    setWasteSeverity(e.target.value);
+                    setSelected("");
+                  }}
+                >
+                  <option value="">All levels</option>
+                  <option>Low</option>
+                  <option>Medium</option>
+                  <option>High</option>
+                </select>
+              </label>
+            </details>
+          )}
+        </div>
         <div className="directory">
           <div className="row between directory-title">
             <h2 aria-live="polite">
@@ -234,7 +300,21 @@ export function CityMap() {
             Straight-line from {origin ? "your pin" : "PECHS"} · Fresh checks under 30 min
           </small>
           <div className="results">
-            {!results.length && (
+            {live && live.data.sync.connection === "offline" && (
+              <p role="status">Offline. Check availability before travelling.</p>
+            )}
+            {live && (live.data.relief.error || live.data.publicLayers.error) && (
+              <p role="status">
+                Some map records could not be refreshed.{" "}
+                <button className="plain" onClick={() => void live.refresh()}>
+                  Refresh data
+                </button>
+              </p>
+            )}
+            {live && !results.length && live.data.relief.status === "loading" && (
+              <p role="status">Loading relief stations…</p>
+            )}
+            {!results.length && live?.data.relief.status !== "loading" && (
               <p role="status">
                 <MapPinOff />
                 No matching places.{" "}
@@ -263,6 +343,7 @@ export function CityMap() {
                     <small>
                       {item.area}
                       {station?.water && station.shade ? " · Water & shade" : ""}
+                      {station?.record?.isDemo && " · Demo"}
                     </small>
                     <span className="row">
                       {station ? (
@@ -317,7 +398,9 @@ export function CityMap() {
             {error ||
               (picking
                 ? "Tap the map to set your starting point"
-                : "No matches in Karachi East. Change the search or layers.")}
+                : live?.data.relief.status === "loading"
+                  ? "Loading relief stations…"
+                  : "No matches in Karachi East. Change the search or layers.")}
           </p>
         )}
 
@@ -423,23 +506,31 @@ export function CityMap() {
             <>
               <div className="row wrap">
                 <Availability camp={camp} />
-                {camp.water && (
+                {
                   <span className="row">
                     <Droplet size={18} />
-                    Water
+                    Water {resourceLabel(camp.water)}
                   </span>
-                )}
-                {camp.shade && (
+                }
+                {
                   <span className="row">
                     <Umbrella size={18} />
-                    Shade
+                    Shade {resourceLabel(camp.shade)}
                   </span>
-                )}
+                }
               </div>
               <small>
-                {camp.hours} · {checkLabel(camp)} · Simulated
+                {camp.hours || "Hours unknown"} · {checkLabel(camp)}
+                {camp.checkedAt ? " (" + stamp(new Date(camp.checkedAt).toISOString()) + ")" : ""}
+                {(!live || camp.record?.isDemo) && " · Demo station"}
               </small>
-              {!available(camp) && <p>Check availability before visiting.</p>}
+              {!available(camp) && (
+                <p>
+                  {camp.syncStale
+                    ? "Station data has not synced recently. Confirm availability before visiting."
+                    : "Check availability before visiting."}
+                </p>
+              )}
               <Link className="btn" href="/trip" onClick={() => setDestination(camp)}>
                 <Route size={18} />
                 Plan a trip

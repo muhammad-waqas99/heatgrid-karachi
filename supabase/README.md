@@ -1,0 +1,33 @@
+# HeatGrid Karachi database and Auth
+
+Apply migrations `001` through `008` in numeric order on a fresh project. They define the original six tables, the additive citizen and community schema, read policies, the station confirmation RPC and the public city-layer RPC. The usage and restock migrations establish ledger and request constraints. Their write RPCs are scheduled with stretch work. Community writes will follow in `009`. Evidence metadata stays private, and photo uploads are disabled until the optional Storage migration.
+
+## Authorized demo setup
+
+1. Use the agreed isolated Supabase demo project. For a local Supabase CLI stack, `supabase start` and `supabase db reset` apply the migrations. For the hosted project, apply the files through the project’s migration workflow. The CLI config disables signup and anonymous Auth locally. Apply the equivalent Authentication settings on the hosted project before testing.
+2. In Supabase Auth, create three confirmed password accounts through the owner console and copy their user IDs. Keep passwords in the authorized account handoff. Never place them in source files or SQL.
+3. Set the three session values below and execute the contents of `seed.sql` in the same SQL session. In the SQL Editor, the settings and the seed can be sent in one query. Substitute only the demo IDs.
+
+   ```sql
+   select set_config('heatgrid.demo_citizen_id', '<citizen UUID>', false);
+   select set_config('heatgrid.demo_operator_id', '<operator UUID>', false);
+   select set_config('heatgrid.demo_admin_id', '<admin UUID>', false);
+   ```
+
+   The seed is transactional and uses fixed demo IDs for stations, reports and events. Reapplying it preserves existing records. It rejects an existing profile with a different role or assignment. Reconfirm the stations and review event dates before a later rehearsal.
+4. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in untracked `.env.local`. Use the public `sb_publishable_` key. Reload the dev server after changing these values. Agent 1 can import the runtime `useSession` from `@/hooks/useSession` and use `roleHomePaths` after sign-in. `get_city_layers` returns the public contract and `confirm_station` accepts the existing wire arguments.
+
+## Verification
+
+Run `node --test` for frontend contract and profile mapping tests. The SQL suites under `tests/database` exercise PostgreSQL permissions, the confirmation transaction, public projections and repeatable seeding. Run them in an isolated empty database. The PGlite harness uses local test roles and JWT claims, with no hosted project connection.
+
+On PowerShell, install the runner outside the repository and point the harness to its module.
+
+```powershell
+$testRuntime = Join-Path $env:TEMP 'heatgrid-database-tests'
+npm install --prefix $testRuntime --no-save --no-package-lock @electric-sql/pglite@0.3.15
+$env:HEATGRID_PGLITE_MODULE = Join-Path $testRuntime 'node_modules/@electric-sql/pglite/dist/index.js'
+node tests/database/verify.mjs
+```
+
+In the authorized Supabase environment, verify all three accounts and a guest through the actual Data API. Verify that private report, membership and evidence rows fail for the wrong identity. Stations are the only published table in this checkpoint. City-layer change delivery will reuse sanitized projections or scoped signals.

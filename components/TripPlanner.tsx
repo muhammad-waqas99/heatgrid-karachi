@@ -27,6 +27,19 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
   const example = route?.source === "demo";
   const line = useMemo(() => route?.geometry.coordinates.map(([lng, lat]): Point => [lat, lng]), [route]);
   const [error, setError] = useState("");
+  const waterStations = camps.filter((camp) => camp.water === true);
+  const anchor = from ?? to;
+  const nearby = waterStations
+    .map((camp) => ({ camp, distanceM: anchor ? distance(anchor, camp.point) : undefined }))
+    .sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0) || a.camp.id.localeCompare(b.camp.id))
+    .slice(0, 3);
+  const routeCandidates = waterStations
+    .flatMap((camp) => {
+      const proximity = route && getRouteProximity({ lat: camp.point[0], lng: camp.point[1] }, route.geometry.coordinates);
+      return proximity && proximity.offsetM <= 300 ? [{ camp, ...proximity }] : [];
+    })
+    .sort((a, b) => a.distanceAlongM - b.distanceAlongM || a.offsetM - b.offsetM)
+    .slice(0, 6);
   const stops = camps
     .filter((camp) => camp.water === true && available(camp))
     .flatMap((camp) => {
@@ -191,7 +204,7 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
         <section className="stack">
           <MapLoader
             citywide
-            items={stops.map(({ camp }) => ({ ...camp, layer: "Water" }))}
+            items={waterStations.map((camp) => ({ ...camp, layer: "Water" }))}
             route={line}
             pins={pins}
             pinLabels={from ? ["A", "B"] : ["B"]}
@@ -213,6 +226,18 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
               })}
             </div>
           )}
+          <div className="panel stack" aria-label="Nearby water stations">
+            <h2>{from ? "Water stations nearest your start" : to ? "Water stations nearest your destination" : "Water stations in Karachi"}</h2>
+            <p>Distances are straight-line estimates. Check availability before travelling.</p>
+            {!nearby.length && <p>No water station records are available. Refresh the city data and try again.</p>}
+            {nearby.map(({ camp, distanceM }) => (
+              <div className="entry" key={camp.id}>
+                <h3>{camp.name}</h3>
+                <small>{distanceM === undefined ? camp.area : metres(distanceM) + " from your pin"} · {available(camp) ? "Available" : "Availability unconfirmed"} · {checkLabel(camp)}{camp.record?.isDemo && " · Demo station"}</small>
+                <button className="btn outline" onClick={() => pick(camp.point, "Destination")}>Use as destination</button>
+              </div>
+            ))}
+          </div>
           {route && (
             <>
               <h2>{example ? "Sample water stops" : "Water stops near the route"}</h2>
@@ -221,7 +246,7 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
                 minutes · {route.profile === "driving-car" ? "Car-based road estimate" : "Walking estimate"}.
                 Street access and detours are unverified.
               </p>
-              {!stops.length && <p>No confirmed stops near this route.</p>}
+              {!stops.length && <p>No confirmed stops within 300 m of this route. Other recorded stations below need an availability check.</p>}
               {stops.map(({ camp, offsetM, distanceAlongM }) => (
                 <div key={camp.id} className="entry">
                   <h3>{camp.name}</h3>
@@ -230,6 +255,12 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
                     {checkLabel(camp)}
                     {camp.record?.isDemo && " · Demo station"}
                   </small>
+                </div>
+              ))}
+              {routeCandidates.filter(({ camp }) => !stops.some((stop) => stop.camp.id === camp.id)).map(({ camp, offsetM, distanceAlongM }) => (
+                <div className="entry" key={camp.id}>
+                  <h3>{camp.name}</h3>
+                  <small>{metres(distanceAlongM)} along route · {metres(offsetM)} from the line · Availability unconfirmed · {checkLabel(camp)}{camp.record?.isDemo && " · Demo station"}</small>
                 </div>
               ))}
             </>

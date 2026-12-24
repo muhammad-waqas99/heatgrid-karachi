@@ -39,3 +39,7 @@ In the authorized Supabase environment, verify all three accounts and a guest th
 ### Native two-session capacity check
 
 Use a disposable localhost PostgreSQL instance with a `heatgrid_cleanup_test` database, an owner connection as `postgres`, and migrations applied. Initialize the local Auth roles and `auth.uid()` using the setup in `tests/database/verify.mjs` when running the test outside Supabase. Set `HEATGRID_TEST_PSQL` to the `psql` executable and `HEATGRID_TEST_PG_PORT` to the instance port, then run `node tests/database/cleanup-race.mjs`. The test holds the first join transaction open, confirms the second waits on a database lock, then checks that only one reservation committed.
+
+## Additional showcase data
+
+Run `node --env-file=.env.local supabase/seed-demo.mjs` against the authorized demo. Set `HEATGRID_CITIZEN2_EMAIL`, `HEATGRID_CITIZEN2_PASSWORD`, `HEATGRID_ADMIN_EMAIL` and `HEATGRID_ADMIN_PASSWORD` in ignored local configuration. The script uses authenticated RPCs to create eight labelled demonstration reports and four future cleanup events with stable IDs. Repeating the command preserves existing records. Two pending reports stay private to the test citizen, two are verified, and four are scheduled for cleanup. Existing events keep their dates on reruns.

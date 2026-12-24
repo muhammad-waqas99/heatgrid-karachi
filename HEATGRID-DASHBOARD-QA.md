@@ -83,3 +83,11 @@ node --env-file=.env.local ../integration-verification/mobile-roles.mjs
 ```
 
 Start the built app with `npm.cmd run start -- --hostname 127.0.0.1 --port 3025`. For development use `npm.cmd run dev -- --hostname 127.0.0.1 --port 3026`.
+
+## Trip discovery and showcase follow-up
+
+Trip station markers now remain visible before requesting a route. A separate list ranks the nearest three water records from the start pin, or the destination if no start is set, using straight-line distances. A destination action reuses the existing pin flow. Routed recommendations retain the 300 m corridor and confirmed availability rules. Older corridor records are shown separately as unconfirmed, including their last check time. Missing live routing credentials still require an explicitly selected sample.
+
+The authenticated showcase seed added eight labelled reports and four future cleanup events. Six reports are public (four scheduled and two verified), while two pending reports belong to the second demo citizen. No existing records were changed by the seed. The command and local variable names are documented in `supabase/README.md`.
+
+Verification passed for lint, strict TypeScript, 25 Node tests and the production build. A targeted Chrome run against hosted station data verified three nearby stations before a route, destination selection, sample corridor stops with line distances, visible water markers and mobile document width. Live routing remains blocked by the missing provider key.

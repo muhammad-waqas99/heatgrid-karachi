@@ -1,6 +1,6 @@
 # HeatGrid Karachi database and Auth
 
-Apply migrations `001` through `008` in numeric order on a fresh project. They define the original six tables, the additive citizen and community schema, read policies, the station confirmation RPC and the public city-layer RPC. The usage and restock migrations establish ledger and request constraints. Their write RPCs are scheduled with stretch work. Community writes will follow in `009`. Evidence metadata stays private, and photo uploads are disabled until the optional Storage migration.
+Apply migrations `001` through `009` in numeric order on a fresh project. They define the original six tables, the additive citizen and community schema, read policies, the station confirmation RPC and the public city-layer RPC. The usage and restock migrations establish ledger and request constraints. Their write RPCs are scheduled with stretch work. Migration `009_community_rpc.sql` enables report submission and review. Cleanup writes and participation follow in the Community Action checkpoint. Evidence metadata stays private, and photo uploads are disabled until the optional Storage migration.
 
 ## Authorized demo setup
 
@@ -30,4 +30,4 @@ $env:HEATGRID_PGLITE_MODULE = Join-Path $testRuntime 'node_modules/@electric-sql
 node tests/database/verify.mjs
 ```
 
-In the authorized Supabase environment, verify all three accounts and a guest through the actual Data API. Verify that private report, membership and evidence rows fail for the wrong identity. Stations are the only published table in this checkpoint. City-layer change delivery will reuse sanitized projections or scoped signals.
+In the authorized Supabase environment, verify all three accounts and a guest through the actual Data API. Verify that private report, membership and evidence rows fail for the wrong identity. Stations are the only app table in the Postgres Changes publication. Public report state changes send an empty city-layer Broadcast signal. Pending and rejected reports do not send a public signal.

@@ -2,7 +2,7 @@
 
 ## Phase 1 checkpoint
 
-Import browser-facing types and allowed values from `@/lib/types`. Use the interfaces in `@/hooks/useSession`, `@/hooks/useReliefData` and `@/hooks/useCityData` to type frontend adapters. The runtime session and relief hooks, public city-layer and station confirmation RPCs, and weather HTTP handler are available. The city data module exports a hook signature for the upcoming community integration. See [database and Auth setup](../supabase/README.md).
+Import browser-facing types and allowed values from `@/lib/types`. Use the interfaces in `@/hooks/useSession`, `@/hooks/useReliefData` and `@/hooks/useCityData` to type frontend adapters. The runtime session, relief and city hooks are available, with station confirmation, report submission and review, and the weather HTTP handler. See [database and Auth setup](../supabase/README.md).
 
 For UI development, call `createDevelopmentFixtures(new Date())` from `@/lib/fixtures/development` once per preview session. Pass `city.publicLayers` to the map, `city.citizenActivity` to the citizen preview, and `operator` or `admin` to the corresponding previews. Render `developmentFixtureLabel` alongside preview data. Preview profiles and UUIDs are synthetic. Use `developmentSampleTrip` only for its named preset and fixed pins.
 
@@ -31,6 +31,15 @@ Import `getNearbyRelief` from `@/lib/engine/geo` and `getStationFreshness` or `g
 Use `getAssignedStation()` to open the operator form. Confirm with `stationId`, `expectedVersion`, `status`, and all five resource flags, including explicit `null` for unknown. Handle `Result` before showing success. The hook refetches stations on success or conflict. On conflict, reload the form's operator snapshot before retrying. Use `sync.connection === "offline"` to disable writes and `sync.lastSyncedAt` to display the last successful refresh.
 
 Read weather from the same hook or `GET /api/weather`. Show `isStale` and the age when supplied. Credit Open-Meteo and label `band` as a calculated shaded index. The handler caches the last successful reading per server instance for 600 seconds and can return it as stale during provider errors. A cold instance returns a structured error if the provider is unavailable. Use the labelled development weather only in an explicit preview.
+
+## Phase 4 Clean City wiring
+
+- Submit with `submitReport` from `@/lib/city` as a signed-in citizen. Build the request with the choices from `reportCategories` and `reportSeverities`. Allocate a UUID once for each submission and keep the same UUID and input when retrying. A matching retry returns the current own report. A changed payload with the same UUID returns a 409, so use a new UUID only for a new report.
+- Require the citizen to confirm that the pin is in a public place before calling `submitReport`. The backend enforces the V3 Karachi bounds and a valid optional station link. During review, the admin confirms the public location and checks for duplicates and sensitive details. Land-use verification is manual in this demo.
+- Use `useCityData({ includeOwnActivity: true })` for citizen tracking. The hook returns `ownActivity: null` outside the signed-in citizen scope. Use `getPrivateReport(id)` for owner or admin details and `getPublicReport(id)` for the public version. Guests see only approved status, category, severity, dates and the pin rounded to three decimal places.
+- Use `getCommunity("pending")` for the admin moderation queue. Call `reviewReport({ id, expectedVersion, action })`. On 409, refetch the queue or the report before retrying. Rejection stays private.
+- `useCityData` refetches public data after a public Broadcast invalidation. The message carries no report data. The hook also refetches on focus, connectivity recovery and a 15-second visible polling interval. Private activity is read under the signed-in account and is discarded when the identity changes.
+- Evidence uploads are disabled. Use text-only reporting and keep report descriptions and exact locations in private views.
 
 ## Data and visibility
 

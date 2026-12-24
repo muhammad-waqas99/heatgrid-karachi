@@ -17,6 +17,11 @@ try {
       as $$ select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid $$;
     grant usage on schema auth to anon, authenticated;
     grant execute on function auth.uid() to anon, authenticated;
+    create schema realtime;
+    create table realtime.test_broadcasts (payload jsonb, event text, topic text, private boolean);
+    create function realtime.send(payload jsonb, event text, topic text, private boolean)
+    returns void language sql
+    as $$ insert into realtime.test_broadcasts values ($1, $2, $3, $4) $$;
     create publication supabase_realtime;
     alter default privileges in schema public grant all on tables to anon, authenticated;
   `);

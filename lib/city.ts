@@ -1,0 +1,292 @@
+import type { DatabaseRows } from "./database.types";
+import type { ContractError, Result } from "./errors";
+import type { AccountQueries, AdminQueries, PublicQueries } from "./queries";
+import type { CityLayerFilters, CityMutations } from "./rpc";
+import { parseSessionProfile } from "./session-profile";
+import { getSupabaseBrowserClient, type HeatGridClient } from "./supabase";
+import {
+  cleanupStatuses,
+  publicReportStatuses,
+  reportCategories,
+  reportSeverities,
+  reportStatuses,
+} from "./types";
+import type { AccountRole, CityLayers, Profile } from "./types";
+import { isValidUuid, isValidVersion, normalizeReportSubmission } from "./validation";
+
+const reportColumns = "id,reporter_id,category,severity,description,lat,lng,public_lat,public_lng,status,station_id,version,is_demo,created_at,updated_at";
+const membershipColumns = "event_id,state,joined_at,updated_at";
+const eventColumns = "id,report_id,organizer_id,title,venue,lat,lng,starts_at,ends_at,capacity,status,summary,version,is_demo,created_at,updated_at";
+
+export const cityUnavailable = {
+  code: "provider_unavailable", status: 503, message: "City data is temporarily unavailable.",
+} satisfies ContractError;
+const invalidInput = {
+  code: "invalid_input", status: 400, message: "Check the report fields and choose a pin inside the Karachi demo area.",
+} satisfies ContractError;
+const unauthenticated = {
+  code: "unauthenticated", status: 401, message: "Sign in to continue.",
+} satisfies ContractError;
+const forbidden = {
+  code: "forbidden", status: 403, message: "This action is unavailable for your account.",
+} satisfies ContractError;
+
+const cityChanges = new EventTarget();
+
+export function listenForCityChanges(listener: () => void) {
+  cityChanges.addEventListener("change", listener);
+  return () => cityChanges.removeEventListener("change", listener);
+}
+
+function notifyCityChange() {
+  cityChanges.dispatchEvent(new Event("change"));
+}
+
+let publicFeedSubscribers = 0;
+let releasePublicFeed: (() => Promise<unknown>) | null = null;
+let closingPublicFeed = false;
+
+function connectPublicCityFeed() {
+  if (!publicFeedSubscribers || releasePublicFeed || closingPublicFeed) return;
+  const client = getSupabaseBrowserClient();
+  if (!client) return;
+
+  const channel = client.channel("heatgrid-public-city")
+    .on("broadcast", { event: "city_layers_changed" }, notifyCityChange)
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") notifyCityChange();
+    });
+
+  releasePublicFeed = () => client.removeChannel(channel);
+}
+
+export function listenForPublicCityChanges(listener: () => void) {
+  const unsubscribe = listenForCityChanges(listener);
+  publicFeedSubscribers += 1;
+  connectPublicCityFeed();
+
+  return () => {
+    unsubscribe();
+    publicFeedSubscribers -= 1;
+    if (publicFeedSubscribers || !releasePublicFeed) return;
+
+    const close = releasePublicFeed;
+    releasePublicFeed = null;
+    closingPublicFeed = true;
+    void close().catch(() => undefined).finally(() => {
+      closingPublicFeed = false;
+      connectPublicCityFeed();
+    });
+  };
+}
+
+function requestSignal(signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(8_000);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+function mapReport(row: DatabaseRows["waste_reports"]) {
+  const {
+    reporter_id: reporterId, public_lat: publicLat, public_lng: publicLng, station_id: stationId,
+    is_demo: isDemo, created_at: createdAt, updated_at: updatedAt, ...report
+  } = row;
+  return { ...report, reporterId, publicLat, publicLng, stationId, isDemo, createdAt, updatedAt };
+}
+
+function mapEvent(row: DatabaseRows["cleanup_events"]) {
+  const {
+    report_id: reportId, organizer_id: organizerId, starts_at: startsAt, ends_at: endsAt,
+    is_demo: isDemo, created_at: createdAt, updated_at: updatedAt, ...event
+  } = row;
+  return { ...event, reportId, organizerId, startsAt, endsAt, isDemo, createdAt, updatedAt };
+}
+
+function reportError(code?: string): ContractError {
+  switch (code) {
+    case "PT400": return invalidInput;
+    case "PT401":
+    case "PGRST301": return unauthenticated;
+    case "42501":
+    case "PT403": return forbidden;
+    case "PT404": return { code: "not_found", status: 404, message: "Report not found." };
+    case "PT409": return { code: "conflict", status: 409, message: "Refresh the report before retrying." };
+    case "PT429": return { code: "rate_limited", status: 429, message: "Too many requests. Try again shortly." };
+    default: return cityUnavailable;
+  }
+}
+
+async function checkAccess(requiredRoles: readonly AccountRole[], signal?: AbortSignal): Promise<Result<{
+  client: HeatGridClient;
+  profile: Profile;
+}>> {
+  const client = getSupabaseBrowserClient();
+  if (!client || signal?.aborted) return { ok: false, error: cityUnavailable };
+
+  try {
+    const { data: { session }, error } = await client.auth.getSession();
+    if (error) return { ok: false, error: reportError(error.code) };
+    if (!session) return { ok: false, error: unauthenticated };
+
+    const { data: row, error: queryError } = await client.from("profiles").select("user_id,role,station_id")
+      .eq("user_id", session.user.id).abortSignal(requestSignal(signal)).maybeSingle();
+    if (queryError) return { ok: false, error: reportError(queryError.code) };
+
+    const profile = parseSessionProfile(row, session.user.id);
+    if (!profile || !requiredRoles.includes(profile.role)) return { ok: false, error: forbidden };
+    return { ok: true, data: { client, profile } };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+}
+
+export async function getCityLayers(filters: CityLayerFilters = {}, signal?: AbortSignal): Promise<Result<CityLayers>> {
+  const { reportId, cleanupId, reportCategory, reportSeverity, reportStatuses: includedReports, cleanupStatuses: includedEvents } = filters;
+  if ((reportId !== undefined && !isValidUuid(reportId)) || (cleanupId !== undefined && !isValidUuid(cleanupId))
+    || (reportCategory !== undefined && !reportCategories.includes(reportCategory))
+    || (reportSeverity !== undefined && !reportSeverities.includes(reportSeverity))
+    || includedReports?.some((status) => !publicReportStatuses.includes(status))
+    || includedEvents?.some((status) => !cleanupStatuses.includes(status))) {
+    return { ok: false, error: invalidInput };
+  }
+
+  const client = getSupabaseBrowserClient();
+  if (!client) return { ok: false, error: cityUnavailable };
+
+  try {
+    const { data, error } = await client.rpc("get_city_layers", {
+      report_id: reportId,
+      cleanup_id: cleanupId,
+      report_category: reportCategory,
+      report_severity: reportSeverity,
+      report_statuses: includedReports,
+      cleanup_statuses: includedEvents,
+    }).abortSignal(requestSignal(signal));
+    if (error || !data) return { ok: false, error: reportError(error?.code) };
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+}
+
+export const getPublicReport: PublicQueries["getPublicReport"] = async (id) => {
+  const result = await getCityLayers({ reportId: id, cleanupStatuses: [] });
+  return result.ok ? { ok: true, data: result.data.reports[0] ?? null } : result;
+};
+
+export const getPrivateReport: AccountQueries["getPrivateReport"] = async (id) => {
+  if (!isValidUuid(id)) return { ok: false, error: invalidInput };
+  const access = await checkAccess(["citizen", "admin"]);
+  if (!access.ok) return access;
+  const { client, profile } = access.data;
+
+  try {
+    const query = client.from("waste_reports").select(reportColumns).eq("id", id);
+    if (profile.role === "citizen") query.eq("reporter_id", profile.userId);
+    const { data, error } = await query.abortSignal(requestSignal()).maybeSingle();
+    if (error) return { ok: false, error: reportError(error.code) };
+    return { ok: true, data: data ? mapReport(data) : null };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+};
+
+export async function getOwnActivity(signal?: AbortSignal, expectedUserId?: string): ReturnType<AccountQueries["getOwnActivity"]> {
+  const access = await checkAccess(["citizen"], signal);
+  if (!access.ok) return access;
+  const { client, profile } = access.data;
+  if (expectedUserId && profile.userId !== expectedUserId) return { ok: false, error: unauthenticated };
+
+  try {
+    const scopeSignal = requestSignal(signal);
+    const [reports, members] = await Promise.all([
+      client.from("waste_reports").select(reportColumns).eq("reporter_id", profile.userId)
+        .order("created_at", { ascending: false }).order("id").abortSignal(scopeSignal),
+      client.from("cleanup_participants").select(membershipColumns).eq("user_id", profile.userId)
+        .order("updated_at", { ascending: false }).order("event_id").abortSignal(scopeSignal),
+    ]);
+    if (reports.error || members.error || !reports.data || !members.data) {
+      return { ok: false, error: reportError(reports.error?.code ?? members.error?.code) };
+    }
+
+    const ownReports = reports.data.map(mapReport);
+    if (members.data.length === 0) return { ok: true, data: { reports: ownReports, memberships: [] } };
+
+    const layers = await getCityLayers({ reportStatuses: [], cleanupStatuses }, signal);
+    if (!layers.ok) return layers;
+
+    const eventsById = new Map(layers.data.cleanups.map((event) => [event.id, event]));
+    const memberships = members.data.flatMap(({ event_id: eventId, state, joined_at: joinedAt, updated_at: updatedAt }) => {
+      const event = eventsById.get(eventId);
+      return event ? [{ eventId, state, joinedAt, updatedAt, event }] : [];
+    });
+    return { ok: true, data: { reports: ownReports, memberships } };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+}
+
+export const getCommunity: AdminQueries["getCommunity"] = async (status) => {
+  if (status !== undefined && !reportStatuses.includes(status)) return { ok: false, error: invalidInput };
+  const access = await checkAccess(["admin"]);
+  if (!access.ok) return access;
+  const { client } = access.data;
+
+  try {
+    const signal = requestSignal();
+    const reportsQuery = client.from("waste_reports").select(reportColumns)
+      .order("created_at", { ascending: false }).order("id").abortSignal(signal);
+    if (status) reportsQuery.eq("status", status);
+
+    const [reports, events] = await Promise.all([
+      reportsQuery,
+      client.from("cleanup_events").select(eventColumns).order("starts_at").order("id").abortSignal(signal),
+    ]);
+    if (reports.error || events.error || !reports.data || !events.data) {
+      return { ok: false, error: reportError(reports.error?.code ?? events.error?.code) };
+    }
+
+    return { ok: true, data: { reports: reports.data.map(mapReport), cleanups: events.data.map(mapEvent) } };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+};
+
+export const submitReport: CityMutations["submitReport"] = async (input) => {
+  const request = normalizeReportSubmission(input);
+  if (!request) return { ok: false, error: invalidInput };
+  const access = await checkAccess(["citizen"]);
+  if (!access.ok) return access;
+
+  try {
+    const { id, category, severity, description, lat, lng, stationId } = request;
+    const { data, error } = await access.data.client.rpc("submit_report", {
+      id, category, severity, description, lat, lng, station_id: stationId,
+    }).abortSignal(requestSignal()).single();
+
+    if (error || !data) return { ok: false, error: reportError(error?.code) };
+    notifyCityChange();
+    return { ok: true, data: mapReport(data) };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+};
+
+export const reviewReport: CityMutations["reviewReport"] = async ({ id, expectedVersion, action }) => {
+  if (!isValidUuid(id) || !isValidVersion(expectedVersion) || (action !== "verify" && action !== "reject")) {
+    return { ok: false, error: invalidInput };
+  }
+  const access = await checkAccess(["admin"]);
+  if (!access.ok) return access;
+
+  try {
+    const { data, error } = await access.data.client.rpc("review_report", {
+      id, expected_version: expectedVersion, action,
+    }).abortSignal(requestSignal()).single();
+
+    if (error || !data) return { ok: false, error: reportError(error?.code) };
+    notifyCityChange();
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+};

@@ -6,6 +6,7 @@ import { parseSessionProfile } from "./session-profile";
 import { getSupabaseBrowserClient } from "./supabase";
 import { stationStatuses } from "./types";
 import type { PublicStation, WeatherSnapshot } from "./types";
+import { isValidUuid, isValidVersion } from "./validation";
 
 export const reliefUnavailable = {
   code: "provider_unavailable",
@@ -32,7 +33,6 @@ const invalidInput = {
   status: 400,
   message: "Provide a valid station ID, version and status.",
 } satisfies ContractError;
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const stationColumns = "id,name,kind,area,address,hours,lat,lng,status,water,ors,shade,cooling,aid,source,checked_at,version,is_demo";
 
 function mapStation(row: DatabaseRows["stations"]): PublicStation {
@@ -57,7 +57,7 @@ export async function getRelief(signal?: AbortSignal): ReturnType<PublicQueries[
 }
 
 export const getStation: PublicQueries["getStation"] = async (id) => {
-  if (!uuidPattern.test(id)) return { ok: false, error: invalidInput };
+  if (!isValidUuid(id)) return { ok: false, error: invalidInput };
   const client = getSupabaseBrowserClient();
   if (!client) return { ok: false, error: reliefUnavailable };
 
@@ -113,8 +113,7 @@ function confirmationError(code?: string): ContractError {
 
 export const confirmStation: ReliefMutations["confirmStation"] = async (request) => {
   const { stationId, expectedVersion, status, water, ors, shade, cooling, aid } = request;
-  if (!uuidPattern.test(stationId) || !Number.isInteger(expectedVersion) || expectedVersion < 1
-    || expectedVersion > 2_147_483_647 || !stationStatuses.includes(status)
+  if (!isValidUuid(stationId) || !isValidVersion(expectedVersion) || !stationStatuses.includes(status)
     || ![water, ors, shade, cooling, aid].every((flag) => flag === null || typeof flag === "boolean")) {
     return { ok: false, error: invalidInput };
   }

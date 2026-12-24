@@ -1,6 +1,6 @@
 # HeatGrid Karachi database and Auth
 
-Apply migrations `001` through `009` in numeric order on a fresh project. They define the original six tables, the additive citizen and community schema, read policies, the station confirmation RPC and the public city-layer RPC. The usage and restock migrations establish ledger and request constraints. Their write RPCs are scheduled with stretch work. Migration `009_community_rpc.sql` enables report submission and review. Cleanup writes and participation follow in the Community Action checkpoint. Evidence metadata stays private, and photo uploads are disabled until the optional Storage migration.
+Apply migrations `001` through `009`, then `011`, on a fresh project. Version `010` remains reserved for optional evidence. On an existing project, apply only the migrations missing from its history. They define the original six tables, the additive citizen and community schema, read policies, the station confirmation RPC and the public city-layer RPC. The usage and restock migrations establish ledger and request constraints. Their write RPCs are scheduled with stretch work. Migration `009_community_rpc.sql` enables report submission and review. Migration `011_cleanup_rpc.sql` adds cleanup lifecycle and capacity-checked participation. Evidence metadata stays private, and photo uploads are disabled until the optional Storage migration.
 
 ## Authorized demo setup
 
@@ -30,4 +30,8 @@ $env:HEATGRID_PGLITE_MODULE = Join-Path $testRuntime 'node_modules/@electric-sql
 node tests/database/verify.mjs
 ```
 
-In the authorized Supabase environment, verify all three accounts and a guest through the actual Data API. Verify that private report, membership and evidence rows fail for the wrong identity. Stations are the only app table in the Postgres Changes publication. Public report state changes send an empty city-layer Broadcast signal. Pending and rejected reports do not send a public signal.
+In the authorized Supabase environment, verify all three accounts and a guest through the actual Data API. Verify that private report, membership and evidence rows fail for the wrong identity. Stations are the only app table in the Postgres Changes publication. Public report state changes and participation changes send an empty city-layer Broadcast signal. Pending and rejected reports do not send a public signal.
+
+### Native two-session capacity check
+
+Use a disposable localhost PostgreSQL instance with a `heatgrid_cleanup_test` database, an owner connection as `postgres`, and migrations applied. Initialize the local Auth roles and `auth.uid()` using the setup in `tests/database/verify.mjs` when running the test outside Supabase. Set `HEATGRID_TEST_PSQL` to the `psql` executable and `HEATGRID_TEST_PG_PORT` to the instance port, then run `node tests/database/cleanup-race.mjs`. The test holds the first join transaction open, confirms the second waits on a database lock, then checks that only one reservation committed.

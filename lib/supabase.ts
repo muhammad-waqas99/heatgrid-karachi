@@ -1,8 +1,27 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { DatabaseRows } from "./database.types";
+import type { RpcContracts } from "./rpc";
 
-let browserClient: SupabaseClient | null | undefined;
+type SupabaseDatabase = {
+  public: {
+    Tables: {
+      [Table in keyof DatabaseRows]: {
+        Row: DatabaseRows[Table];
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+    };
+    Views: Record<never, never>;
+    Functions: { [Name in keyof RpcContracts]: RpcContracts[Name] };
+  };
+};
 
-export function getSupabaseBrowserClient(): SupabaseClient | null {
+export type HeatGridClient = SupabaseClient<SupabaseDatabase>;
+
+let browserClient: HeatGridClient | null | undefined;
+
+export function getSupabaseBrowserClient(): HeatGridClient | null {
   if (typeof window === "undefined") return null;
   if (browserClient !== undefined) return browserClient;
 
@@ -15,7 +34,7 @@ export function getSupabaseBrowserClient(): SupabaseClient | null {
   }
 
   try {
-    browserClient = createClient(url, key, {
+    browserClient = createClient<SupabaseDatabase>(url, key, {
       auth: { detectSessionInUrl: false },
     });
   } catch {

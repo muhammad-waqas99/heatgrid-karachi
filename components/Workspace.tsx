@@ -7,6 +7,7 @@ import { type FormEvent, type ReactNode } from "react";
 import { usePreview } from "./demo/Preview";
 import { roleHomePaths } from "@/lib/auth";
 import { DataNotice } from "./DataNotice";
+import { UserPlus } from "lucide-react";
 import { ScreenHeading } from "./ScreenHeading";
 
 const routes = { Citizen: "/my-activity", Operator: "/operator", Admin: "/admin" };
@@ -198,6 +199,7 @@ export function Account({ next }: { next?: string }) {
           )}
         </section>
         <aside className="stack">
+          <UserPlus size={26} />
           <h2>Citizen access</h2>
           <p>Use the email and password issued for your HeatGrid account.</p>
           <Link className="text-link" href="/signup">

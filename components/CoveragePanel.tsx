@@ -9,6 +9,7 @@ import { getPlanningZones } from "@/lib/planning";
 import { usePreview } from "./demo/Preview";
 import { metres } from "./demo/fixtures";
 import { DataNotice } from "./DataNotice";
+import { ZoneDepth } from "./ZoneDepth";
 import { MapLoader } from "./MapLoader";
 
 export function CoveragePanel() {
@@ -54,11 +55,12 @@ export function CoveragePanel() {
         <li>Limited · over 500 m to 1 km</li>
         <li>Shortage · over 1 km or no confirmed station</li>
       </ul>
+      {!!cells.length && <ZoneDepth cells={cells} />}
       <details>
         <summary>Coverage by zone</summary>
         <ul>
           {cells.map(({ zone, classification, nearestM }) => (
-            <li key={zone.id}>{zone.id} · {classification} · {nearestM === null ? "No confirmed station" : metres(nearestM)}</li>
+            <li key={zone.id}>{zone.id} · Demand {zone.demand}/100 · {classification} · {nearestM === null ? "No confirmed station" : metres(nearestM)}</li>
           ))}
         </ul>
       </details>

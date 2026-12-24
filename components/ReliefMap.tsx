@@ -2,7 +2,7 @@
 
 import L from "leaflet";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { center, inKarachi, type Point } from "./demo/fixtures";
+import { center, distance, inKarachi, type Point } from "./demo/fixtures";
 import { eastBoundary, eastCenter, inEast } from "./district";
 import type { MapProps, MapItem } from "./MapLoader";
 import "leaflet/dist/leaflet.css";
@@ -14,11 +14,29 @@ const symbols = {
   Cleanups: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
 };
 
-function iconFor(item: MapItem, offset: number) {
+function pinDirections(items: MapItem[]) {
+  const sorted = [...items].sort((a, b) => a.point[0] - b.point[0] || a.point[1] - b.point[1]);
+  const directions = new Map<string, number>();
+  for (const [index, item] of sorted.entries()) {
+    if (directions.has(item.id)) continue;
+    for (let next = index + 1; next < sorted.length; next++) {
+      const other = sorted[next];
+      if (other.point[0] - item.point[0] > 0.003) break;
+      if (directions.has(other.id) || distance(item.point, other.point) > 300) continue;
+      const side = item.point[1] <= other.point[1] ? -1 : 1;
+      directions.set(item.id, side);
+      directions.set(other.id, -side);
+      break;
+    }
+  }
+  return directions;
+}
+
+function iconFor(item: MapItem, side: number) {
   return L.divIcon({
-    className: "map-pin " + item.layer + (item.inactive ? " inactive" : ""),
-    iconSize: [40, 40],
-    iconAnchor: [20 - offset, 20],
+    className: ["map-pin", item.layer, item.inactive ? "inactive" : "", side ? (side > 0 ? "east-pin" : "west-pin") : ""].join(" "),
+    iconSize: [34, 34],
+    iconAnchor: [17 - 13 * side, side ? 32 : 37],
     html:
       '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">' +
       symbols[item.layer] +
@@ -26,11 +44,23 @@ function iconFor(item: MapItem, offset: number) {
   });
 }
 
+const cityCenter: Point = [24.861, 67.048];
+
+function cityZoom(width: number) {
+  return width < 520 ? 12 : 12.5;
+}
+
 function eastZoom(width: number) {
   return width < 380 ? 12.75 : width < 500 ? 13 : width < 820 ? 13.5 : 14;
 }
 
-function createMap(container: HTMLDivElement, east: boolean, citywide: boolean, focus?: Point, route?: Point[]) {
+function createMap(
+  container: HTMLDivElement,
+  east: boolean,
+  citywide: boolean,
+  focus?: Point,
+  route?: Point[],
+) {
   const map = L.map(container, {
     zoomControl: false,
     zoomAnimation: false,
@@ -44,14 +74,14 @@ function createMap(container: HTMLDivElement, east: boolean, citywide: boolean, 
     zoomDelta: 1,
   });
   if (route?.length && route.every(inKarachi))
-    map.fitBounds(route, { paddingTopLeft: [35, 35], paddingBottomRight: [78, 42] });
+    map.fitBounds(route, { paddingTopLeft: [40, 60], paddingBottomRight: [78, 42] });
   else
     map.setView(
-      focus ?? (east ? eastCenter : center),
-      focus ? 15 : east ? eastZoom(container.clientWidth) : 13,
+      focus ?? (citywide ? cityCenter : east ? eastCenter : center),
+      focus ? 15 : citywide ? cityZoom(container.clientWidth) : east ? eastZoom(container.clientWidth) : 13,
     );
   L.control.zoom({ position: "bottomright" }).addTo(map);
-  if (east) {
+  if (east && !citywide) {
     const frame: Point[] = [
       [23, 66],
       [26, 66],
@@ -127,8 +157,7 @@ export default function ReliefMap({
       maxZoom: 19,
       updateWhenIdle: true,
       keepBuffer: 1,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     });
     tiles.on("loading", () => {
       failed = false;
@@ -160,15 +189,24 @@ export default function ReliefMap({
 
     for (const cell of cells) {
       const { classification, zone } = cell;
-      const color = classification === "good" ? "#14563d" : classification === "limited" ? "#854d0e" : "#882c1a";
+      const color =
+        classification === "good" ? "#14563d" : classification === "limited" ? "#854d0e" : "#882c1a";
       const label = document.createElement("span");
       label.textContent = classification === "good" ? "G" : classification === "limited" ? "L" : "S";
-      L.rectangle(cell.bounds, { color, weight: 2, dashArray: classification === "limited" ? "6 4" : undefined, fillOpacity: 0.25 })
-        .bindTooltip(label, { permanent: true, direction: "center", className: "coverage-cell-label" }).addTo(group);
+      L.rectangle(cell.bounds, {
+        color,
+        weight: 2,
+        dashArray: classification === "limited" ? "6 4" : undefined,
+        fillOpacity: 0.25,
+      })
+        .bindTooltip(label, { permanent: true, direction: "center", className: "coverage-cell-label" })
+        .addTo(group);
       label.setAttribute("title", zone.id + " · " + classification);
     }
     map.fitBounds(bounds, { padding: [20, 20], animate: false });
-    return () => { group.remove(); };
+    return () => {
+      group.remove();
+    };
   }, [cells, citywide, east]);
 
   const interactive = !!onSelect;
@@ -177,20 +215,20 @@ export default function ReliefMap({
     if (!map) return;
     const registry = markers.current;
     const visible = new Set<string>();
-    const positions = new Map<string, number>();
+    const directions = pinDirections(items);
     for (const item of items) {
       if (!(east && !citywide ? inEast(item.point) : inKarachi(item.point))) continue;
       visible.add(item.id);
       const position = item.point.join();
-      const offset = positions.get(position) ?? 0;
-      positions.set(position, offset + 42);
-      const key = [item.name, item.layer, item.inactive, position, offset, interactive].join("|");
+      const side = directions.get(item.id) ?? 0;
+      const key = [item.name, item.layer, item.inactive, position, interactive, side].join("|");
       const existing = registry.get(item.id);
       let marker = existing?.marker;
       if (!marker || existing?.key !== key) {
         marker?.remove();
         marker = L.marker(item.point, {
-          icon: iconFor(item, offset),
+          icon: iconFor(item, side),
+          riseOnHover: true,
           title: item.name,
           keyboard: interactive,
           interactive,
@@ -206,7 +244,7 @@ export default function ReliefMap({
           });
         const label = document.createElement("span");
         label.textContent = item.name;
-        marker.bindTooltip(label, { direction: "top", offset: [0, -24] });
+        marker.bindTooltip(label, { direction: "top", offset: [side * 13, -39] });
         registry.set(item.id, { marker, key });
       }
       const active = selected === item.id;
@@ -225,20 +263,36 @@ export default function ReliefMap({
     }
   }, [citywide, east, items, interactive, selected]);
 
-  useEffect(() => {
+  const pinKey = JSON.stringify([pins, pinLabels]);
+  const drawRoute = useEffectEvent(() => {
     const map = instance.current;
     if (!map) return;
     const group = L.layerGroup().addTo(map);
     if (route?.length && route.every(inKarachi)) {
-      L.polyline(route, { weight: 8, color: "white" }).addTo(group);
-      L.polyline(route, { weight: 4, color: "#104F7D" }).addTo(group);
+      const style = { smoothFactor: 0, interactive: false };
+      L.polyline(route, { ...style, weight: 8, color: "white" }).addTo(group);
+      L.polyline(route, { ...style, weight: 4, color: "#1258b5", className: "hg-route" }).addTo(group);
+      pins?.forEach((pin, index) => {
+        const endpoint = route[index ? route.length - 1 : 0];
+        if (distance(pin, endpoint) < 2) return;
+        L.circleMarker(endpoint, {
+          className: "route-end",
+          color: "white",
+          fillColor: "#1258b5",
+          fillOpacity: 1,
+          radius: 6,
+        })
+          .bindTooltip(index ? "Route ends" : "Route starts")
+          .addTo(group);
+      });
     }
     pins?.forEach((point, index) => {
       if (!inKarachi(point)) return;
       const label = pinLabels?.[index] ?? (index ? "B" : "A");
       if (!draggablePins) {
         L.circleMarker(point, { color: "#102d35", fillColor: "#ffb23e", fillOpacity: 1, radius: 9 })
-          .bindTooltip(label, { permanent: true }).addTo(group);
+          .bindTooltip(label, { permanent: true })
+          .addTo(group);
         return;
       }
 
@@ -247,7 +301,9 @@ export default function ReliefMap({
         draggable: true,
         autoPan: true,
         title: "Drag " + label + " pin",
-      }).bindTooltip(label, { permanent: true, offset: [0, -10] }).addTo(group);
+      })
+        .bindTooltip(label, { permanent: true, direction: "top", offset: [0, -12] })
+        .addTo(group);
       marker.on("dragend", () => {
         const { lat, lng } = marker.getLatLng();
         marker.setLatLng(point);
@@ -257,28 +313,35 @@ export default function ReliefMap({
     return () => {
       group.remove();
     };
-  }, [citywide, draggablePins, east, pins, route, pinLabels]);
+  });
+  useEffect(() => drawRoute(), [citywide, draggablePins, east, pinKey, route]);
 
-  useEffect(() => {
+  const setViewport = useEffectEvent(() => {
     const map = instance.current;
     if (!map) return;
     map.invalidateSize({ animate: false });
     if (route?.length && route.every(inKarachi))
-      map.fitBounds(route, {
-        paddingTopLeft: [35, 35],
+      map.fitBounds([...route, ...(pins ?? [])], {
+        paddingTopLeft: [40, 60],
         paddingBottomRight: [78, 42],
         animate: false,
       });
     else if (focus && inKarachi(focus)) {
       const zoom = selected ? Math.max(14, map.getZoom()) : 15;
       const point = map.project(focus, zoom);
-      if (selected && window.matchMedia("(max-width: 800px)").matches)
-        point.y += map.getSize().y * 0.19;
+      if (selected) {
+        if (map.getSize().x < 620) point.y += map.getSize().y * 0.19;
+        else point.x -= 124;
+      }
       map.setView(map.unproject(point, zoom), zoom, { animate: false });
-    } else if (east) {
+    } else if (citywide && !cells?.length) {
+      map.setView(cityCenter, cityZoom(map.getSize().x), { animate: false });
+    } else if (east && !citywide) {
       map.setView(eastCenter, eastZoom(map.getSize().x), { animate: false });
     }
-  }, [citywide, east, focus, route, selected, recenter]);
+  });
+  const focusKey = focus?.join();
+  useEffect(() => setViewport(), [citywide, east, focusKey, route, selected, recenter]);
 
   return (
     <div className="map-frame">

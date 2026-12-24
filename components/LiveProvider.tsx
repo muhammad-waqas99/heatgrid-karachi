@@ -5,7 +5,8 @@ import { useCityData } from "@/hooks/useCityData";
 import type { DataState } from "@/hooks/useReliefData";
 import { useReliefData } from "@/hooks/useReliefData";
 import { useSession } from "@/hooks/useSession";
-import { getCommunity, listenForPublicCityChanges } from "@/lib/city";
+import type { Result } from "@/lib/errors";
+import { getCommunityPanels, listenForPublicCityChanges } from "@/lib/city";
 import type { PrivateWasteReport } from "@/lib/database.types";
 import { getStationFreshness, hasRecentReliefSync } from "@/lib/engine/freshness";
 import type { AdminCommunitySnapshot } from "@/lib/queries";
@@ -26,17 +27,21 @@ import {
   type Station,
 } from "./demo/fixtures";
 
-const loadingAdmin: DataState<AdminCommunitySnapshot> = {
-  status: "loading",
-  data: null,
-  error: null,
-};
+const loadingAdmin = { status: "loading", data: null, error: null } as const;
+
+function panelState<T>(result: Result<T>, previous?: DataState<T>): DataState<T> {
+  if (result.ok) return { status: "ready", data: result.data, error: null };
+  const canKeep = result.error.status !== 401 && result.error.status !== 403;
+  return { status: "error", data: canKeep ? previous?.data ?? null : null, error: result.error };
+}
+
 const filters = { reportStatuses: publicReportStatuses, cleanupStatuses };
 
 function useAdminRead(userId?: string) {
   const [snapshot, setSnapshot] = useState<{
     userId: string;
-    value: DataState<AdminCommunitySnapshot>;
+    reports: DataState<AdminCommunitySnapshot["reports"]>;
+    cleanups: DataState<AdminCommunitySnapshot["cleanups"]>;
   }>();
   if (snapshot && snapshot.userId !== userId) setSnapshot(undefined);
   const sequence = useRef(0);
@@ -46,18 +51,16 @@ function useAdminRead(userId?: string) {
   const refresh = useCallback(async () => {
     if (!userId || !navigator.onLine) return;
     const request = ++sequence.current;
-    const result = await getCommunity();
+    const result = await getCommunityPanels();
     if (request !== sequence.current) return;
-    setSnapshot((previous) => ({
-      userId,
-      value: result.ok
-        ? { status: "ready", data: result.data, error: null }
-        : {
-            status: "error",
-            data: previous?.userId === userId ? previous.value.data : null,
-            error: result.error,
-          },
-    }));
+    setSnapshot((previous) => {
+      const current = previous?.userId === userId ? previous : undefined;
+      return {
+        userId,
+        reports: panelState(result.reports, current?.reports),
+        cleanups: panelState(result.cleanups, current?.cleanups),
+      };
+    });
   }, [userId]);
   useEffect(() => {
     if (!userId) return;
@@ -83,7 +86,8 @@ function useAdminRead(userId?: string) {
     };
   }, [userId, refresh, invalidate]);
   return {
-    admin: userId && snapshot?.userId === userId ? snapshot.value : loadingAdmin,
+    admin: userId && snapshot?.userId === userId ? snapshot.reports : loadingAdmin,
+    adminCleanups: userId && snapshot?.userId === userId ? snapshot.cleanups : loadingAdmin,
     refreshAdmin: refresh,
   };
 }
@@ -158,7 +162,7 @@ export function LiveProvider({ children, startedAt }: { children: ReactNode; sta
   const auth = useSession();
   const data = useCityData({ filters, includeOwnActivity: true });
   const profile = auth.session.status === "authenticated" ? auth.session.profile : undefined;
-  const { admin, refreshAdmin } = useAdminRead(
+  const { admin, adminCleanups, refreshAdmin } = useAdminRead(
     profile?.role === "admin" ? profile.userId : undefined,
   );
   const [destination, setDestination] = useState<Place>();
@@ -170,14 +174,14 @@ export function LiveProvider({ children, startedAt }: { children: ReactNode; sta
   const publicReports = (data.publicLayers.data?.reports ?? []).map((item) => toReport(item));
   const own = data.ownActivity?.data;
   const privateReports =
-    admin.data?.reports.map((item) => toReport(item)) ??
+    admin.data?.map((item) => toReport(item)) ??
     own?.reports.map((item) => toReport(item, true)) ??
     [];
   const privateIds = new Set(privateReports.map((item) => item.id));
   const memberships = new Set(
     own?.memberships.filter((item) => item.state === "joined").map((item) => item.eventId),
   );
-  const versions = new Map(admin.data?.cleanups.map((item) => [item.id, item.version]));
+  const versions = new Map(adminCleanups.data?.map((item) => [item.id, item.version]));
   const events = (data.publicLayers.data?.cleanups ?? []).map((item) =>
     toEvent(item, memberships.has(item.id), versions.get(item.id)),
   );
@@ -203,6 +207,7 @@ export function LiveProvider({ children, startedAt }: { children: ReactNode; sta
           auth,
           data,
           admin,
+          adminCleanups,
           refresh: async () => {
             await Promise.all([data.refresh(), refreshAdmin()]);
           },

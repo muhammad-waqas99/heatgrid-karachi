@@ -69,7 +69,8 @@ export const liveMode = Boolean(
 export interface LiveWorkspace {
   auth: UseSessionResult;
   data: UseCityDataResult;
-  admin: DataState<AdminCommunitySnapshot>;
+  admin: DataState<AdminCommunitySnapshot["reports"]>;
+  adminCleanups: DataState<AdminCommunitySnapshot["cleanups"]>;
   refresh: () => Promise<void>;
 }
 

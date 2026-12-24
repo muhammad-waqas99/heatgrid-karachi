@@ -27,8 +27,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F8F5ED" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B232A" },
+    { media: "(prefers-color-scheme: light)", color: "#f4f6fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#17191d" },
   ],
 };
 
@@ -40,7 +40,10 @@ async function previewStart() {
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const startedAt = await previewStart();
   return (
-    <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${spaceGrotesk.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `try{const theme=localStorage.getItem("heatgrid-theme");if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme}catch{}` }} />
+      </head>
       <body>
         <AppShell startedAt={startedAt}>{children}</AppShell>
       </body>

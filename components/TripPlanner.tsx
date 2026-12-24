@@ -10,11 +10,8 @@ import { MapLoader } from "./MapLoader";
 import { ScreenHeading } from "./ScreenHeading";
 import { ReminderControls } from "./Reminder";
 
-import { developmentSampleTrip } from "@/lib/fixtures/development";
+import { developmentSampleRoadTrip, developmentSampleTrip } from "@/lib/fixtures/development";
 import { getRouteProximity } from "@/lib/engine/trip";
-
-const { route: sampleRoute, name: sampleName } = developmentSampleTrip;
-const sample = sampleRoute.geometry.coordinates.map(([lng, lat]): Point => [lat, lng]);
 
 export function TripPlanner({ routingConfigured }: { routingConfigured: boolean }) {
   const { destination, camps, weather } = usePreview();
@@ -22,6 +19,7 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
   const [to, setTo] = useState(destination?.point);
   const [target, setTarget] = useState("Start");
   const [mode, setMode] = useState("Walk");
+  const sample = mode === "Road" ? developmentSampleRoadTrip : developmentSampleTrip;
   const [rider, setRider] = useState(false);
   const [route, setRoute] = useState<RouteResponse>();
   const [loading, setLoading] = useState(false);
@@ -36,8 +34,9 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
       const proximity = route && getRouteProximity({ lat, lng }, route.geometry.coordinates);
       return proximity && proximity.offsetM <= 300 ? [{ camp, ...proximity }] : [];
     })
-    .sort((a, b) =>
-      a.distanceAlongM - b.distanceAlongM || a.offsetM - b.offsetM || a.camp.id.localeCompare(b.camp.id),
+    .sort(
+      (a, b) =>
+        a.distanceAlongM - b.distanceAlongM || a.offsetM - b.offsetM || a.camp.id.localeCompare(b.camp.id),
     )
     .slice(0, 3);
   const pins = [from, to].filter((point): point is Point => !!point);
@@ -48,15 +47,15 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
     setRoute(undefined);
   }
 
-  async function plan() {
-    if (!from || !to || loading) return;
+  async function plan(start = from, end = to) {
+    if (!start || !end) return;
     const request = ++routeRequest.current;
     setError("");
     setRoute(undefined);
     setLoading(true);
     const result = await getTripRoute({
-      from: [from[1], from[0]],
-      to: [to[1], to[0]],
+      from: [start[1], start[0]],
+      to: [end[1], end[0]],
       mode: mode === "Road" ? "road" : "walk",
     });
     if (request !== routeRequest.current) return;
@@ -79,6 +78,11 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
       setFrom(point);
       setTarget("Destination");
     } else setTo(point);
+    if (edit && routingConfigured && (loading || (route && !example))) {
+      void plan(field === "Start" ? point : from, field === "Destination" ? point : to);
+    } else if (edit && example) {
+      setError("The sample only follows its original pins. Reload the sample to restore it.");
+    }
   }
   function name(point?: Point) {
     if (!point) return "Select a point";
@@ -86,12 +90,11 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
   }
   function loadSample() {
     clearRoute();
-    setFrom(sample[0]);
-    setTo(sample[sample.length - 1]);
+    const { from, to } = sample.request;
+    setFrom([from[1], from[0]]);
+    setTo([to[1], to[0]]);
     setError("");
-    setMode("Walk");
-    setRider(false);
-    setRoute(sampleRoute);
+    setRoute(sample.route);
   }
 
   return (
@@ -145,10 +148,10 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
             >
               <option value="">Select landmark</option>
               {camps.map((camp) => (
-                  <option key={camp.id} value={camp.id}>
-                    {camp.name}
-                  </option>
-                ))}
+                <option key={camp.id} value={camp.id}>
+                  {camp.name}
+                </option>
+              ))}
             </select>
           </label>
           <Locate onPoint={pick} />
@@ -167,7 +170,7 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
               </button>
             </>
           ) : (
-            <p>Live routing is unavailable here. The {sampleName} uses fixed example pins.</p>
+            <p>Live routing is unavailable here. The {sample.name} uses fixed example pins.</p>
           )}
           <button className="btn outline" onClick={loadSample}>
             Load sample trip
@@ -178,14 +181,15 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
             </p>
           )}
           <p>Carry drinking water and plan stops in shade. Take breaks before you feel exhausted.</p>
-          {weather?.band && !weather.isStale && ["danger", "extreme_danger"].includes(weather.band) &&
-            <p className="caution p-3">High modeled heat stress. Consider rescheduling strenuous outdoor activity.</p>}
+          {weather?.band && !weather.isStale && ["danger", "extreme_danger"].includes(weather.band) && (
+            <p className="caution p-3">
+              High modeled heat stress. Consider rescheduling strenuous outdoor activity.
+            </p>
+          )}
           <ReminderControls />
         </section>
         <section className="stack">
-          <Weather />
           <MapLoader
-            east={!example}
             citywide
             items={stops.map(({ camp }) => ({ ...camp, layer: "Water" }))}
             route={line}
@@ -195,20 +199,35 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
             onPin={pick}
             onPinMove={(index, point) => pick(point, index === 0 && from ? "Start" : "Destination", true)}
           />
+          <Weather />
+          {line && from && to && (
+            <div className="route-snaps">
+              {[from, to].map((point, index) => {
+                const offset = distance(point, line[index ? line.length - 1 : 0]);
+                return (
+                  <span key={index}>
+                    {index ? "B" : "A"} ·{" "}
+                    {offset < 2 ? "On route" : "Snapped " + metres(offset) + " to the route"}
+                  </span>
+                );
+              })}
+            </div>
+          )}
           {route && (
             <>
               <h2>{example ? "Sample water stops" : "Water stops near the route"}</h2>
               <p>
-                {route.attribution} · {metres(route.distanceM)} · About{" "}
-                {Math.round(route.durationS / 60)} minutes · {route.profile === "driving-car" ? "Car-based road estimate" : "Walking estimate"}. Street access and detours are
-                unverified.
+                {route.attribution} · {metres(route.distanceM)} · About {Math.round(route.durationS / 60)}{" "}
+                minutes · {route.profile === "driving-car" ? "Car-based road estimate" : "Walking estimate"}.
+                Street access and detours are unverified.
               </p>
               {!stops.length && <p>No confirmed stops near this route.</p>}
               {stops.map(({ camp, offsetM, distanceAlongM }) => (
                 <div key={camp.id} className="entry">
                   <h3>{camp.name}</h3>
                   <small>
-                    {metres(distanceAlongM)} along route · {metres(offsetM)} from the line · {checkLabel(camp)}
+                    {metres(distanceAlongM)} along route · {metres(offsetM)} from the line ·{" "}
+                    {checkLabel(camp)}
                     {camp.record?.isDemo && " · Demo station"}
                   </small>
                 </div>

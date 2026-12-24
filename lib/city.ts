@@ -1,7 +1,7 @@
 import type { DatabaseRows } from "./database.types";
 import { getCleanupRelief } from "./engine/cleanupRelief";
 import type { ContractError, Result } from "./errors";
-import type { AccountQueries, AdminQueries, PublicQueries } from "./queries";
+import type { AccountQueries, AdminCommunitySnapshot, AdminQueries, PublicQueries } from "./queries";
 import { getRelief } from "./relief";
 import type { CityLayerFilters, CityMutations } from "./rpc";
 import { parseSessionProfile } from "./session-profile";
@@ -13,7 +13,7 @@ import {
   reportSeverities,
   reportStatuses,
 } from "./types";
-import type { AccountRole, CityLayers, CleanupStatus, Profile, PublicCleanupEvent } from "./types";
+import type { AccountRole, CityLayers, CleanupStatus, Profile, PublicCleanupEvent, ReportStatus } from "./types";
 import { isValidUuid, isValidVersion, normalizeCleanupCreation, normalizeReportSubmission, normalizeRequiredText } from "./validation";
 
 const reportColumns = "id,reporter_id,category,severity,description,lat,lng,public_lat,public_lng,status,station_id,version,is_demo,created_at,updated_at";
@@ -227,10 +227,18 @@ export async function getOwnActivity(signal?: AbortSignal, expectedUserId?: stri
   }
 }
 
-export const getCommunity: AdminQueries["getCommunity"] = async (status) => {
-  if (status !== undefined && !reportStatuses.includes(status)) return { ok: false, error: invalidInput };
+type CommunityPanels = {
+  [Key in keyof AdminCommunitySnapshot]: Result<AdminCommunitySnapshot[Key]>;
+};
+
+export async function getCommunityPanels(status?: ReportStatus): Promise<CommunityPanels> {
+  const failed = (error: ContractError): CommunityPanels => ({
+    reports: { ok: false, error },
+    cleanups: { ok: false, error },
+  });
+  if (status !== undefined && !reportStatuses.includes(status)) return failed(invalidInput);
   const access = await checkAccess(["admin"]);
-  if (!access.ok) return access;
+  if (!access.ok) return failed(access.error);
   const { client } = access.data;
 
   try {
@@ -239,18 +247,28 @@ export const getCommunity: AdminQueries["getCommunity"] = async (status) => {
       .order("created_at", { ascending: false }).order("id").abortSignal(signal);
     if (status) reportsQuery.eq("status", status);
 
-    const [reports, events] = await Promise.all([
+    const [reports, events] = await Promise.allSettled([
       reportsQuery,
       client.from("cleanup_events").select(eventColumns).order("starts_at").order("id").abortSignal(signal),
     ]);
-    if (reports.error || events.error || !reports.data || !events.data) {
-      return { ok: false, error: reportError(reports.error?.code ?? events.error?.code) };
-    }
-
-    return { ok: true, data: { reports: reports.data.map(mapReport), cleanups: events.data.map(mapEvent) } };
+    return {
+      reports: reports.status === "fulfilled" && !reports.value.error && reports.value.data
+        ? { ok: true, data: reports.value.data.map(mapReport) }
+        : { ok: false, error: reports.status === "fulfilled" ? reportError(reports.value.error?.code) : cityUnavailable },
+      cleanups: events.status === "fulfilled" && !events.value.error && events.value.data
+        ? { ok: true, data: events.value.data.map(mapEvent) }
+        : { ok: false, error: events.status === "fulfilled" ? reportError(events.value.error?.code) : cityUnavailable },
+    };
   } catch {
-    return { ok: false, error: cityUnavailable };
+    return failed(cityUnavailable);
   }
+}
+
+export const getCommunity: AdminQueries["getCommunity"] = async (status) => {
+  const { reports, cleanups } = await getCommunityPanels(status);
+  if (!reports.ok) return reports;
+  if (!cleanups.ok) return cleanups;
+  return { ok: true, data: { reports: reports.data, cleanups: cleanups.data } };
 };
 
 export const submitReport: CityMutations["submitReport"] = async (input) => {

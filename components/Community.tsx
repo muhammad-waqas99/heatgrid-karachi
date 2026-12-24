@@ -40,7 +40,11 @@ function getNearbyCamps(event: Cleanup, camps: Station[], clock: number, live?: 
 
 function EventRow({ event }: { event: Cleanup }) {
   return (
-    <Link href={"/cleanups/" + event.id} className="entry">
+    <Link href={"/cleanups/" + event.id} className="entry event-tile">
+      <span className="event-date" aria-hidden="true">
+        <strong>{new Date(event.start).toLocaleDateString("en-GB", { day: "2-digit", timeZone: "Asia/Karachi" })}</strong>
+        {new Date(event.start).toLocaleDateString("en-GB", { month: "short", timeZone: "Asia/Karachi" })}
+      </span>
       <small className="row">
         <CalendarDays size={17} />
         {stamp(event.start)}
@@ -164,7 +168,12 @@ export function ReportDetails({ id }: { id: string }) {
             {report.status} · {report.severity} severity, reported by citizen
             {report.isDemo && " · Demo report"}
           </p>
+          <div className="pin-readout">
+            <strong>{privateView ? "Private pin" : "Approximate public pin"}</strong>
+            <div>{report.point.map((value) => value.toFixed(privateView ? 6 : 3)).join(", ")}</div>
+          </div>
           {privateView && <p>{report.description}</p>}
+          {workspace === "Admin" && live?.admin.error && <DataNotice error retry={() => void live.refresh()}>{live.admin.error.message}</DataNotice>}
           {privateView && live?.auth.session.status === "authenticated" && (
             <div className="stack" key={live.auth.session.profile.userId + id}>
               <ReportTimeline reportId={id} />
@@ -332,7 +341,7 @@ export function Activity() {
           <CitizenCharts reports={reports} joined={joined} />
         </div>
       )}
-      <div className="split">
+      <div className="split activity-queues">
         <section className="stack">
           <div className="row between wrap">
             <h2>My reports</h2>

@@ -2,18 +2,36 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Map, Flag, CalendarDays, Route, ShieldPlus } from "lucide-react";
+import {
+  Map,
+  Flag,
+  CalendarDays,
+  Route,
+  ShieldPlus,
+  LayoutDashboard,
+  Tent,
+  ClipboardList,
+} from "lucide-react";
+import { usePreview } from "./demo/Preview";
 
 const destinations = [
   { label: "City map", href: "/", icon: Map },
-  { label: "Report", href: "/reports/new", icon: Flag },
-  { label: "Cleanups", href: "/cleanups", icon: CalendarDays },
   { label: "Plan trip", href: "/trip", icon: Route },
+  { label: "Cleanups", href: "/cleanups", icon: CalendarDays },
+  { label: "Report", href: "/reports/new", icon: Flag },
   { label: "Safety", href: "/safety", icon: ShieldPlus },
 ];
 
+const portals = {
+  Citizen: { label: "My activity", href: "/my-activity", icon: ClipboardList },
+  Operator: { label: "My station", href: "/operator", icon: Tent },
+  Admin: { label: "City operations", href: "/admin", icon: LayoutDashboard },
+};
+
 export function PrimaryNavigation() {
   const pathname = usePathname();
+  const { workspace } = usePreview();
+  const portal = workspace && portals[workspace];
   return (
     <nav className="primary-nav" aria-label="Primary">
       {destinations.map(({ label, href, icon: Icon }) => {
@@ -27,6 +45,16 @@ export function PrimaryNavigation() {
           </Link>
         );
       })}
+      {portal && (
+        <Link
+          className="portal-nav"
+          href={portal.href}
+          aria-current={pathname === portal.href ? "page" : undefined}
+        >
+          <portal.icon size={19} />
+          {portal.label}
+        </Link>
+      )}
     </nav>
   );
 }

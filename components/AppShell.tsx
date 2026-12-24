@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Moon, Sun, UserRound } from "lucide-react";
+import { MapPin, Moon, Sun, UserRound } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useEntrance } from "./Motion";
 import { roleHomePaths } from "@/lib/auth";
@@ -34,11 +34,12 @@ function Profile() {
     setOpen(false);
     router.replace("/");
   }
-  const [dark, setDark] = useState<boolean>();
   function toggle() {
-    const next = !(dark ?? window.matchMedia("(prefers-color-scheme: dark)").matches);
-    document.documentElement.dataset.theme = next ? "dark" : "light";
-    setDark(next);
+    const current = document.documentElement.dataset.theme;
+    const dark = current ? current === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const theme = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("heatgrid-theme", theme); } catch {}
   }
   return (
     <div className="row profile">
@@ -113,7 +114,7 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
   const pathname = usePathname();
   const home = pathname === "/";
   const main = useRef<HTMLElement>(null);
-  useEntrance(main, pathname, ".finder, .screen-heading, .split > *, .dashboard, .entry");
+  useEntrance(main, pathname, ".screen-heading");
   const Provider = liveMode ? LiveProvider : PreviewProvider;
   return (
     <Provider startedAt={startedAt}>
@@ -129,18 +130,31 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
             </span>
           </Link>
           <PrimaryNavigation />
-          <Profile />
+          <div className="rail-footer"><Caption /></div>
         </header>
+        <div className="topbar">
+          <LocationBar />
+          <Profile />
+        </div>
         <main ref={main} id="main-content" tabIndex={-1} className={home ? "home" : "page"}>
-          {!home && (
-            <div className="demo-note">
-              <Caption />
-            </div>
-          )}
           {!home && <WorkspaceNotice />}
           {children}
         </main>
       </ReminderProvider>
     </Provider>
+  );
+}
+
+function LocationBar() {
+  const { clock, live } = usePreview();
+  return (
+    <div className="row city-location">
+      <MapPin size={17} />
+      Karachi, Pakistan
+      <time dateTime={new Date(clock).toISOString()} suppressHydrationWarning>
+        {new Date(clock).toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", minute: "2-digit" })} PKT
+      </time>
+      {!live && <span className="demo-tag">Demo preview</span>}
+    </div>
   );
 }

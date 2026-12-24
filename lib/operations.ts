@@ -8,6 +8,9 @@ const unavailable: ContractError = { code: "provider_unavailable", status: 503, 
 
 function operationError(code?: string): ContractError {
   switch (code) {
+    case "PGRST205":
+    case "PGRST204":
+    case "PGRST202": return { ...unavailable, message: "This feature is missing from the connected Supabase API (" + code + "). Check the database migrations and schema cache." };
     case "PT400":
     case "23503":
     case "23514": return { code: "invalid_input", status: 400, message: "Check the values and choose an existing station if required." };

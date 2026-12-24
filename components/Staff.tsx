@@ -10,14 +10,22 @@ import { StockPanel } from "./StockPanel";
 import { Forecast } from "./Forecast";
 import { CleanupChecklist } from "./CleanupChecklist";
 import { CoveragePanel } from "./CoveragePanel";
-import { StationDetailsForm, StationOccupancy, OperatorAssignments, PartnerDirectory } from "./StationAdministration";
+import {
+  StationDetailsForm,
+  StationOccupancy,
+  OperatorAssignments,
+  PartnerDirectory,
+} from "./StationAdministration";
 import { ReliefRequestQueue } from "./CitizenTools";
 import { Analytics, Resources } from "./Charts";
-import { Count, useEntrance } from "./Motion";
+import { CalendarDays, ClipboardList, Download, Droplet, Clock3 } from "lucide-react";
+import { Metric, RecordTable } from "./Dashboard";
+import { MapLoader } from "./MapLoader";
+import { useEntrance } from "./Motion";
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePreview } from "./demo/Preview";
-import { checkLabel, stamp, titleCase, type Cleanup, type Report } from "./demo/fixtures";
+import { available, checkLabel, stamp, titleCase, type Cleanup, type Report } from "./demo/fixtures";
 import { Availability, resourceLabel } from "./Shared";
 import { ScreenHeading } from "./ScreenHeading";
 
@@ -78,7 +86,7 @@ export function Operator() {
   return (
     <>
       <ScreenHeading section="Operator · Assigned station" title={camp.name} />
-      <div className="split">
+      <div className="split operator-status">
         <section className="stack">
           <h2>{camp.area}</h2>
           <p>
@@ -91,9 +99,7 @@ export function Operator() {
           <p>
             Water {resourceLabel(camp.water)} · Shade or cooling {resourceLabel(camp.shade)}
           </p>
-          {camp.checkedAt && (
-            <small>Last confirmed {stamp(new Date(camp.checkedAt).toISOString())}</small>
-          )}
+          {camp.checkedAt && <small>Last confirmed {stamp(new Date(camp.checkedAt).toISOString())}</small>}
           <Resources camps={[camp]} />
           <Link className="text-link" href="/">
             Explore Karachi
@@ -125,15 +131,8 @@ export function Operator() {
                 const value = camp.record?.[resource];
                 return (
                   <label className="field" key={resource}>
-                    {resource === "ors"
-                      ? "ORS"
-                      : resource === "aid"
-                        ? "First aid"
-                        : titleCase(resource)}
-                    <select
-                      name={resource}
-                      defaultValue={value == null ? "unknown" : value ? "yes" : "no"}
-                    >
+                    {resource === "ors" ? "ORS" : resource === "aid" ? "First aid" : titleCase(resource)}
+                    <select name={resource} defaultValue={value == null ? "unknown" : value ? "yes" : "no"}>
                       <option value="unknown">Unknown</option>
                       <option value="yes">Available</option>
                       <option value="no">Unavailable</option>
@@ -159,11 +158,7 @@ export function Operator() {
             </>
           )}
           <button className="btn" disabled={mutation.pending}>
-            {mutation.pending
-              ? "Updating…"
-              : live
-                ? "Confirm station status"
-                : "Update demo station"}
+            {mutation.pending ? "Updating…" : live ? "Confirm station status" : "Update demo station"}
           </button>
           {mutation.message && (
             <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
@@ -177,7 +172,11 @@ export function Operator() {
           <StationOccupancy key={camp.id} stationId={camp.id} />
         </div>
       )}
-      {live && <StockPanel stationId={camp.id} />}
+      {live && (
+        <div className="panel supplies">
+          <StockPanel stationId={camp.id} />
+        </div>
+      )}
     </>
   );
 }
@@ -195,11 +194,7 @@ function Schedule({ report }: { report: Report }) {
     const end = String(data.get("end")) + ":00+05:00";
     const name = String(data.get("name")).trim();
     const area = String(data.get("venue")).trim();
-    if (
-      !area ||
-      !name ||
-      !(Date.parse(start) > Date.now() && Date.parse(end) > Date.parse(start))
-    ) {
+    if (!area || !name || !(Date.parse(start) > Date.now() && Date.parse(end) > Date.parse(start))) {
       return setError("Enter a title, a public venue and a future start followed by a later end.");
     }
     setError("");
@@ -236,9 +231,7 @@ function Schedule({ report }: { report: Report }) {
     setEvents((previous) => [event, ...previous]);
     setIssues((previous) =>
       previous.map((item) =>
-        item.id === report.id
-          ? { ...item, status: "Scheduled", updated: new Date().toISOString() }
-          : item,
+        item.id === report.id ? { ...item, status: "Scheduled", updated: new Date().toISOString() } : item,
       ),
     );
   }
@@ -256,7 +249,12 @@ function Schedule({ report }: { report: Report }) {
         </label>
         <label className="field">
           Starts in Karachi
-          <input type="datetime-local" name="start" required onChange={(event) => setStartTime(event.target.value)} />
+          <input
+            type="datetime-local"
+            name="start"
+            required
+            onChange={(event) => setStartTime(event.target.value)}
+          />
         </label>
         <label className="field">
           Ends in Karachi
@@ -268,9 +266,7 @@ function Schedule({ report }: { report: Report }) {
           <input type="number" name="capacity" min="1" step="1" required />
         </label>
         {error && <p role="alert">{error}</p>}
-        {mutation.message && (
-          <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
-        )}
+        {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
         <button className="btn" disabled={mutation.pending}>
           {mutation.pending ? "Scheduling…" : live ? "Schedule cleanup" : "Create demo cleanup"}
         </button>
@@ -310,12 +306,8 @@ function Moderation() {
   return (
     <section className="stack">
       <h2>Report review</h2>
-      <p>
-        Check for duplicates, sensitive details and a suitable public location before verification.
-      </p>
-      {mutation.message && (
-        <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
-      )}
+      <p>Check for duplicates, sensitive details and a suitable public location before verification.</p>
+      {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
       {!reports.length && (!live || live.admin.status === "ready") && <p>No reports to review.</p>}
       {reports.map((item) => (
         <article key={item.id} className="entry">
@@ -331,11 +323,7 @@ function Moderation() {
           <p>{item.description}</p>
           {item.status === "Pending" && (
             <div className="row">
-              <button
-                className="btn"
-                disabled={mutation.pending}
-                onClick={() => review(item, "Verified")}
-              >
+              <button className="btn" disabled={mutation.pending} onClick={() => review(item, "Verified")}>
                 Verify
               </button>
               <button
@@ -378,9 +366,7 @@ function ManageEvents() {
     }
     setEvents((previous) =>
       previous.map((item) =>
-        item.id === event.id
-          ? { ...item, status: complete ? "Completed" : "Cancelled", summary }
-          : item,
+        item.id === event.id ? { ...item, status: complete ? "Completed" : "Cancelled", summary } : item,
       ),
     );
     setIssues((previous) =>
@@ -394,9 +380,7 @@ function ManageEvents() {
   return (
     <section className="stack">
       <h2>Cleanup coordination</h2>
-      {mutation.message && (
-        <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
-      )}
+      {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
       {!events.length && (!live || live.data.publicLayers.status === "ready") && (
         <p>No cleanup events yet.</p>
       )}
@@ -410,18 +394,18 @@ function ManageEvents() {
             {event.status} · {stamp(event.start)} · {event.count} of {event.capacity} joined
           </p>
           {live && <Roster id={event.id} />}
-          {live && <details><summary>Crew checklist</summary><CleanupChecklist eventId={event.id} admin active={event.status === "Scheduled"} /></details>}
+          {live && (
+            <details>
+              <summary>Crew checklist</summary>
+              <CleanupChecklist eventId={event.id} admin active={event.status === "Scheduled"} />
+            </details>
+          )}
           {event.status === "Scheduled" && (!live || event.version !== undefined) && (
             <form
               className="stack"
               onSubmit={(e) => {
                 e.preventDefault();
-                manage(
-                  event,
-                  true,
-                  new Date(),
-                  String(new FormData(e.currentTarget).get("summary")).trim(),
-                );
+                manage(event, true, new Date(), String(new FormData(e.currentTarget).get("summary")).trim());
               }}
             >
               <label className="field">
@@ -454,13 +438,20 @@ export function Admin() {
   const { camps, issues, events, live } = usePreview();
   const [tab, setTab] = useState("Stations");
   const [stale, setStale] = useState(false);
+  const [selectedStation, setSelectedStation] = useState("");
   const dashboard = useRef<HTMLDivElement>(null);
   useEntrance(dashboard, tab, ".plot,.entry");
   const pending = issues.filter((item) => item.status === "Pending").length;
   const scheduled = events.filter((event) => event.status === "Scheduled").length;
   const open = camps.filter((camp) => camp.open).length;
-  const hasSnapshot =
-    !live || Boolean(live.admin.data && live.data.relief.data && live.data.publicLayers.data);
+  const stationsReady = !live || Boolean(live.data.relief.data);
+  const reportsReady = !live || Boolean(live.admin.data);
+  const eventsReady = !live || Boolean(live.data.publicLayers.data);
+  const hasSnapshot = stationsReady && reportsReady && eventsReady;
+  const showAnalytics =
+    (tab === "Stations" && stationsReady) ||
+    (tab === "Reports" && reportsReady) ||
+    (tab === "Cleanups" && eventsReady);
   function downloadSummary() {
     const rows = [
       ["Metric", "Count"],
@@ -472,7 +463,9 @@ export function Admin() {
       ["Scheduled cleanups", scheduled],
       ["Completed cleanups", events.filter((event) => event.status === "Completed").length],
     ];
-    const url = URL.createObjectURL(new Blob([rows.map((row) => row.join(",")).join("\n")], { type: "text/csv" }));
+    const url = URL.createObjectURL(
+      new Blob([rows.map((row) => row.join(",")).join("\n")], { type: "text/csv" }),
+    );
     const link = document.createElement("a");
     link.href = url;
     link.download = "heatgrid-city-summary.csv";
@@ -481,28 +474,55 @@ export function Admin() {
   }
 
   const visible = camps.filter((camp) => !stale || (camp.age !== null && camp.age >= 60));
+  const active = visible.find((camp) => camp.id === selectedStation);
   return (
     <>
-      <ScreenHeading section="Admin" title="Karachi operations" />
-      {live && hasSnapshot && <button className="plain" onClick={downloadSummary}>Download city summary</button>}
-      {hasSnapshot && (
-        <div className="overview">
-          <span>
-            <Count value={open} />
-            Open {open === 1 ? "station" : "stations"}
-          </span>
-          <span>
-            <Count value={pending} />
-            Pending {pending === 1 ? "report" : "reports"}
-          </span>
-          <span>
-            <Count value={scheduled} />
-            Scheduled {scheduled === 1 ? "cleanup" : "cleanups"}
-          </span>
-        </div>
-      )}
-      <div className="tabs">
-        {[...["Stations", "Reports", "Cleanups", "Coverage", "Stock"], ...(live ? ["Requests", "Operators", "Partners"] : [])].map((name) => (
+      <div className="row between workspace-title">
+        <ScreenHeading section="Admin" title="Karachi operations" />
+        {live && hasSnapshot && (
+          <button className="btn outline" onClick={downloadSummary}>
+            <Download size={17} />
+            Download city summary
+          </button>
+        )}
+      </div>
+      <div className="metrics">
+        <Metric
+          icon={Droplet}
+          label="Open stations"
+          tone="blue"
+          value={stationsReady ? open : undefined}
+          detail={camps.filter(available).length + " fresh & open"}
+        />
+        <Metric
+          icon={Clock3}
+          label="Stale checks"
+          tone="rust"
+          value={
+            stationsReady ? camps.filter((camp) => camp.age !== null && camp.age >= 60).length : undefined
+          }
+          detail="At least an hour old"
+        />
+        <Metric
+          icon={ClipboardList}
+          label="Pending reports"
+          tone="teal"
+          value={reportsReady ? pending : undefined}
+          detail="Awaiting review"
+        />
+        <Metric
+          icon={CalendarDays}
+          label="Cleanups"
+          tone="purple"
+          value={eventsReady ? scheduled : undefined}
+          detail="Scheduled events"
+        />
+      </div>
+      <div className="tabs ops-tabs">
+        {[
+          ...["Stations", "Reports", "Cleanups", "Coverage", "Stock"],
+          ...(live ? ["Requests", "Operators", "Partners"] : []),
+        ].map((name) => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
             {name}
           </button>
@@ -510,17 +530,36 @@ export function Admin() {
       </div>
       <div className="dashboard" ref={dashboard}>
         <aside className="analytics" aria-label={tab + " analytics"}>
-          {hasSnapshot && ["Stations", "Reports", "Cleanups"].includes(tab) && <Analytics tab={tab} />}
+          {showAnalytics && (
+            <>
+              <small>Latest records · Karachi</small>
+              <Analytics tab={tab} />
+            </>
+          )}
         </aside>
         <div className="records">
-          {tab === "Reports" && <Moderation />}
-          {tab === "Cleanups" && <ManageEvents />}
+          {live && tab === "Reports" && live.admin.error && (
+            <DataNotice error retry={() => void live.refresh()}>
+              Report review · {live.admin.error.message} {reportsReady && "Showing last known reports."}
+            </DataNotice>
+          )}
+          {live && tab === "Cleanups" && live.adminCleanups.error && (
+            <DataNotice error retry={() => void live.refresh()}>
+              Cleanup controls · {live.adminCleanups.error.message}{" "}
+              {live.adminCleanups.data && "Showing last known versions."}
+            </DataNotice>
+          )}
+          {live && tab === "Reports" && live.admin.status === "loading" && (
+            <DataNotice loading>Loading reports…</DataNotice>
+          )}
+          {tab === "Reports" && reportsReady && <Moderation />}
+          {tab === "Cleanups" && eventsReady && <ManageEvents />}
           {tab === "Coverage" && <CoveragePanel />}
           {tab === "Stock" && <StockPanel />}
           {tab === "Requests" && <ReliefRequestQueue />}
           {tab === "Operators" && <OperatorAssignments />}
           {tab === "Partners" && <PartnerDirectory />}
-          {tab === "Stations" && (
+          {tab === "Stations" && stationsReady && (
             <section className="stack">
               <div className="row between wrap">
                 <h2>Station directory</h2>
@@ -528,33 +567,60 @@ export function Admin() {
                   <input
                     type="checkbox"
                     checked={stale}
-                    onChange={(e) => setStale(e.target.checked)}
+                    onChange={(e) => {
+                      setSelectedStation("");
+                      setStale(e.target.checked);
+                    }}
                   />
                   Stale checks only
                 </label>
               </div>
+              {visible.length > 0 && (
+                <MapLoader
+                  citywide
+                  selected={active?.id}
+                  focus={active?.point}
+                  onSelect={setSelectedStation}
+                  items={visible.map((camp) => ({
+                    ...camp,
+                    layer: camp.water || !camp.shade ? "Water" : "Shade",
+                    inactive: !available(camp),
+                  }))}
+                />
+              )}
+              {active && (
+                <div className="row wrap between pin-readout">
+                  <strong>{active.name}</strong>
+                  <Availability camp={active} />
+                  <button className="plain" onClick={() => setSelectedStation("")}>
+                    Show all
+                  </button>
+                </div>
+              )}
               {live && <StationDetailsForm admin />}
               {!visible.length && (!live || live.data.relief.status === "ready") && (
                 <p>{stale ? "No stale checks." : "No stations available."}</p>
               )}
-              {visible.map((camp) => (
-                <article className="entry" key={camp.id}>
-                  <div className="row between wrap">
-                    <h3>{camp.name}</h3>
-                    <Availability camp={camp} />
-                  </div>
-                  <p>
-                    {camp.area} · {checkLabel(camp)} ·{" "}
-                    {camp.state === "unconfirmed"
-                      ? "Resources unknown"
-                      : "Water " +
-                        resourceLabel(camp.water) +
-                        " · Shade " +
-                        resourceLabel(camp.shade)}
-                  </p>
-                  {live && camp.record && <StationDetailsForm station={camp.record} admin />}
-                </article>
-              ))}
+              {visible.length > 0 && (
+                <RecordTable label="Station checks" columns={["Station", "Availability", "Last check"]}>
+                  {(active ? [active] : visible).map((camp) => (
+                    <tr key={camp.id}>
+                      <td>
+                        <h3>{camp.name}</h3>
+                        <small>{camp.area}</small>
+                        {live && camp.record && <StationDetailsForm station={camp.record} admin />}
+                      </td>
+                      <td>
+                        <Availability camp={camp} />
+                        <small>
+                          Water {resourceLabel(camp.water)} · Shade {resourceLabel(camp.shade)}
+                        </small>
+                      </td>
+                      <td>{checkLabel(camp)}</td>
+                    </tr>
+                  ))}
+                </RecordTable>
+              )}
             </section>
           )}
         </div>

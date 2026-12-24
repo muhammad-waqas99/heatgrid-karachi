@@ -121,7 +121,7 @@ export function ReportForm() {
               ))}
             </select>
           </label>
-          <small role="status">{pin ? `Private pin · ${pin[0].toFixed(6)}, ${pin[1].toFixed(6)}` : "Choose a location to continue"}</small>
+          <small className="pin-readout" role="status">{pin ? `Private pin · ${pin[0].toFixed(6)}, ${pin[1].toFixed(6)}` : "Choose a location to continue"}</small>
           <details>
             <summary>Enter coordinates manually</summary>
             <div className="row wrap">

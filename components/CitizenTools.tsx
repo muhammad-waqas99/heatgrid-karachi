@@ -26,7 +26,7 @@ export function ReportTimeline({ reportId }: { reportId: string }) {
       {error && <DataNotice error retry={() => void refresh()}>{error}</DataNotice>}
       {!data && !error && <DataNotice loading>Loading status history…</DataNotice>}
       {data?.length === 0 && <p>No history available.</p>}
-      {data && data.length > 0 && <ol>
+      {data && data.length > 0 && <ol className="timeline">
         {data.map((entry) => <li key={entry.version}>{titleCase(entry.status)} · {stamp(entry.changed_at)}</li>)}
       </ol>}
     </section>
@@ -128,7 +128,7 @@ export function ReliefRequestQueue({ userId }: { userId?: string }) {
   return (
     <section className="stack">
       <h2>{userId ? "My relief requests" : "Community relief requests"}</h2>
-      {userId && <RequestForm refresh={refresh} />}
+      {userId && data && <RequestForm refresh={refresh} />}
       {error && <DataNotice error retry={() => void refresh()}>{error}</DataNotice>}
       {!error && !data && <DataNotice loading>Loading relief requests…</DataNotice>}
       {data?.length === 0 && <p>No requests submitted.</p>}

@@ -70,7 +70,7 @@ export function Weather() {
         </small>
         {!weather.isStale && age !== null && age >= 0 && age <= 30 && weather.heatIndexC !== null ? (
           <small>
-            Heat index in shade {weather.heatIndexC}°C ·{" "}
+            Heat index in shade {weather.heatIndexC.toFixed(1)}°C ·{" "}
             <em>{weather.band?.replaceAll("_", " ")}</em>
           </small>
         ) : (

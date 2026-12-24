@@ -132,7 +132,7 @@ export function checkLabel(camp: Station) {
         ? "Initial record"
         : "Sample") +
     " · " +
-    (camp.age === null ? "No check" : camp.age + " min ago")
+    (camp.age === null ? "No check" : camp.age >= 1440 ? Math.floor(camp.age / 1440) + " d ago" : camp.age >= 60 ? Math.floor(camp.age / 60) + " h ago" : camp.age + " min ago")
   );
 }
 

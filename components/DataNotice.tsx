@@ -40,11 +40,13 @@ export function Caption() {
         <span className="demo-tag">Demo preview</span> Changes reset on refresh
       </>
     );
+  const { connection, lastSyncedAt } = live.data.sync;
+  const offline = connection === "offline";
   return (
-    <>
-      <span className="data-tag">Supabase source</span>{" "}
-      {live.data.sync.lastSyncedAt && "Stations synced " + stamp(live.data.sync.lastSyncedAt)}
-    </>
+    <div className="sync-status" data-offline={offline}>
+      <strong>{offline ? "Offline" : lastSyncedAt ? "Stations synced" : "Connecting"}</strong>
+      {lastSyncedAt && <small>{stamp(lastSyncedAt)}</small>}
+    </div>
   );
 }
 
@@ -52,14 +54,14 @@ export function WorkspaceNotice() {
   const { live, workspace } = usePreview();
   const path = usePathname();
   if (!live || ["/login", "/signup", "/trip", "/safety"].includes(path)) return null;
-  const { data, admin, refresh } = live;
+  const { data, refresh } = live;
   const snapshots =
     path === "/operator" && workspace === "Operator"
       ? [data.relief]
       : path === "/admin" && workspace === "Admin"
-        ? [data.relief, data.publicLayers, admin]
+        ? [data.relief, data.publicLayers]
         : path === "/my-activity" && workspace === "Citizen"
-          ? [data.ownActivity]
+          ? [data.ownActivity, data.publicLayers]
           : path === "/reports/new" && workspace === "Citizen"
             ? [data.relief]
             : path === "/cleanups" ||

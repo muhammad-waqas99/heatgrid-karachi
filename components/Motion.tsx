@@ -14,11 +14,11 @@ export function useEntrance(scope: RefObject<HTMLElement | null>, key: string, s
         const targets = Array.from(scope.current?.querySelectorAll(selector) ?? []).slice(0, 10);
         if (!targets.length) return;
         gsap.from(targets, {
-          y: 10,
-          opacity: 0.35,
-          duration: 0.26,
+          y: 5,
+          opacity: 0.72,
+          duration: 0.18,
           ease: "power3.out",
-          stagger: 0.026,
+          stagger: 0.009,
           clearProps: "transform,opacity",
         });
       });
@@ -35,9 +35,8 @@ export function Count({ value }: { value: number }) {
       const node = span.current;
       if (!node || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       gsap.from(node, {
-        textContent: 0,
-        snap: { textContent: 1 },
-        duration: 0.32,
+        opacity: 0.65,
+        duration: 0.16,
         ease: "power2.out",
       });
     },
@@ -59,8 +58,8 @@ export function usePlot(scope: RefObject<HTMLElement | null>, key: string) {
       gsap.from(bars, {
         scaleX: 0,
         transformOrigin: "left center",
-        duration: 0.38,
-        stagger: 0.03,
+        duration: 0.2,
+        stagger: 0.012,
         ease: "power3.out",
         clearProps: "transform",
       });

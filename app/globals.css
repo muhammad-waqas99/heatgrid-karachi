@@ -2,6 +2,7 @@
 @import "./heatgrid.css";
 @import "./map.css";
 @import "./screens.css";
+@import "./dashboard.css";
 
 @theme inline {
   --font-sans: var(--font-inter), Arial, sans-serif;
@@ -15,7 +16,7 @@
 body {
   @apply bg-canvas font-sans text-ink;
   line-height: 1.55;
-  font-size: 0.9375rem;
+  font-size: 0.89rem;
   font-variant-numeric: tabular-nums;
 }
 h1,
@@ -29,13 +30,13 @@ h3,
   text-wrap: balance;
 }
 h1 {
-  font-size: 2.25rem;
+  font-size: 1.9rem;
 }
 h2 {
-  font-size: 1.3rem;
+  font-size: 1.15rem;
 }
 h3 {
-  font-size: 1.1rem;
+  font-size: 1.02rem;
 }
 small,
 .muted {
@@ -54,8 +55,8 @@ summary {
   cursor: pointer;
 }
 button:disabled {
-  cursor: wait;
-  opacity: 0.65;
+  cursor: not-allowed;
+  opacity: 0.78;
 }
 a:focus-visible,
 button:focus-visible,
@@ -105,61 +106,6 @@ summary:focus-visible {
 .wrap {
   flex-wrap: wrap;
 }
-.site-header {
-  background: var(--navy);
-  color: white;
-  height: var(--head);
-  padding: 0 clamp(16px, 2vw, 40px);
-  position: relative;
-  z-index: 8;
-  box-shadow: 0 1px 4px #102d3514;
-}
-.site-header :focus-visible {
-  outline-color: var(--hg-sun);
-}
-.brand {
-  font-size: 1.4rem;
-  letter-spacing: -0.04em;
-  gap: 12px;
-  line-height: 1.05;
-}
-.brand img {
-  width: 46px;
-  height: 46px;
-}
-.brand-city {
-  display: block;
-  color: #d6e6f5;
-  font:
-    550 0.77rem/1.3 var(--font-inter),
-    sans-serif;
-  letter-spacing: 0.06em;
-  margin-top: 3px;
-}
-.primary-nav {
-  gap: 4px;
-}
-.primary-nav a {
-  color: #d3e2f0;
-  position: relative;
-  height: var(--control);
-  padding: 0 16px;
-  font-weight: 550;
-  font-size: 0.92rem;
-  border-radius: var(--radius);
-}
-.primary-nav a:hover,
-.site-header .icon-button:hover {
-  background: #ffffff12;
-  color: white;
-}
-.primary-nav a[aria-current] {
-  color: white;
-  background: #ffffff1c;
-}
-.primary-nav a[aria-current] svg {
-  color: var(--hg-sun);
-}
 .btn,
 .plain,
 .icon-button {
@@ -198,17 +144,6 @@ summary:focus-visible {
 .screen-heading a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.profile .btn {
-  background: white;
-  color: var(--navy);
-  min-height: 40px;
-}
-.profile .btn:hover {
-  background: #e7f1fa;
-}
-.profile .icon-button {
-  color: #d3e2f0;
 }
 .theme svg {
   width: 20px;
@@ -320,100 +255,6 @@ textarea::placeholder {
 label:has(input[type="checkbox"]) {
   cursor: pointer;
   min-height: 36px;
-}
-@media (max-width: 1040px) {
-  .primary-nav a {
-    font-size: 0.85rem;
-    padding: 0 10px;
-    gap: 6px;
-  }
-  .profile .btn {
-    padding: 8px 12px;
-  }
-  .profile {
-    gap: 4px;
-  }
-}
-@media (max-width: 900px) {
-  html {
-    scroll-padding-bottom: calc(var(--bottom) + 12px);
-  }
-  :root {
-    --head: 64px;
-    --bottom: calc(64px + env(safe-area-inset-bottom));
-    --gutter: 16px;
-    --pad: 16px;
-  }
-  .site-header {
-    padding: 0 16px;
-  }
-  .brand {
-    font-size: 1.23rem;
-    gap: 12px;
-  }
-  .brand img {
-    width: 42px;
-    height: 42px;
-  }
-  .brand-city {
-    font-size: 0.72rem;
-  }
-  .primary-nav {
-    position: fixed;
-    bottom: 0;
-    inset-inline: 0;
-    height: var(--bottom);
-    padding-bottom: env(safe-area-inset-bottom);
-    background: var(--hg-surface);
-    border-top: 1px solid var(--line);
-    gap: 0;
-  }
-  .primary-nav a {
-    padding: 0;
-    flex: 1;
-    flex-direction: column;
-    justify-content: center;
-    height: 100%;
-    border-radius: 0;
-    color: var(--hg-muted);
-    font-size: 0.74rem;
-    gap: 4px;
-  }
-  .primary-nav a[aria-current],
-  .primary-nav a:hover {
-    color: var(--brand);
-    background: var(--soft);
-  }
-  .primary-nav a[aria-current] svg {
-    color: var(--brand);
-  }
-  .primary-nav a:focus-visible {
-    outline-offset: -4px;
-    outline-color: var(--hg-focus);
-  }
-  h1 {
-    font-size: 1.9rem;
-  }
-}
-@media (max-width: 380px) {
-  :root {
-    --gutter: 12px;
-  }
-  .site-header {
-    padding: 0 12px;
-  }
-  .profile .btn svg {
-    display: none;
-  }
-  .profile .btn {
-    font-size: 0.8rem;
-  }
-  .primary-nav a {
-    font-size: 0.665rem;
-  }
-  .weather-guide span {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   body,

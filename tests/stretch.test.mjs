@@ -84,3 +84,34 @@ test("Karachi forecasts validate partial hourly and daily models alongside curre
   assert.deepEqual(result.data?.hourly?.map(({ rhPct }) => rhPct), [55, null]);
   assert.deepEqual(result.data?.daily?.map(({ minC, maxC }) => [minC, maxC]), [[24, 36]]);
 });
+
+test("Saddar walking and driving samples keep street vertices and separate snapped endpoints", async () => {
+  const { developmentSampleTrip: walk, developmentSampleRoadTrip: road } = await import("../lib/fixtures/development.ts");
+  const { getRouteProximity } = await import("../lib/engine/trip.ts");
+  const { createRouteProvider } = await import("../lib/server/routing.ts");
+  for (const [sample, profile] of [[walk, "foot-walking"], [road, "driving-car"]]) {
+    const { route, request } = sample;
+    assert.equal(route.source, "demo");
+    assert.equal(route.profile, profile);
+    const line = route.geometry.coordinates;
+    assert.ok(line.length > 10);
+    assert.notDeepEqual(line[0], request.from);
+    assert.notDeepEqual(line.at(-1), request.to);
+    for (const [lng, lat] of line) {
+      assert.ok(lng > 67 && lng < 67.1 && lat > 24.8 && lat < 24.9);
+    }
+    const near = getRouteProximity({ lng: 67.029, lat: 24.862 }, line);
+    assert.ok(near.offsetM < 300 && near.distanceAlongM < route.distanceM);
+    const getRoute = createRouteProvider(() => "test", async (url, init) => {
+      assert.ok(url.endsWith("/" + profile + "/geojson"));
+      assert.deepEqual(JSON.parse(init.body).coordinates, [request.from, request.to]);
+      return Response.json({ features: [{
+        geometry: route.geometry,
+        properties: { summary: { distance: route.distanceM, duration: route.durationS } },
+      }] });
+    });
+    const result = await getRoute(request);
+    assert.deepEqual(result.data?.geometry.coordinates, line);
+  }
+  assert.notDeepEqual(walk.route.geometry, road.route.geometry);
+});

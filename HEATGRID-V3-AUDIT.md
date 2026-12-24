@@ -32,7 +32,7 @@ Apply these additive files in order to the existing seeded database with an auth
 Run `supabase/seed-stock.sql` separately if the seeded demo needs inventory balances and sample consumption. Its inserts are idempotent. The app reads the project URL and publishable key from the ignored `.env.local` file. Add `ORS_API_KEY` as a server-only value to enable live routes.
 
 ```powershell
-npm.cmd run dev -- --port 3001
+npm.cmd run dev -- --port 3015
 ```
 
 For repeatable automated verification, run `node --test tests/*.test.mjs`, `npm.cmd run lint`, `npm.cmd run typecheck` and `npm.cmd run build`. Set `HEATGRID_PGLITE_MODULE` to the installed PGlite module path before running `node tests/database/verify.mjs`.
@@ -40,7 +40,8 @@ For repeatable automated verification, run `node --test tests/*.test.mjs`, `npm.
 ## Verification results
 
 - The Node suite passed 24 cases. Nine local database suites passed across a fresh migration replay.
-- Lint, strict TypeScript and the production build passed.
+- Lint, strict TypeScript and the production build passed. Two simultaneous sessions on native PostgreSQL competed for one slot. One joined and the other received PT409.
+- The local production browser checked GPS with injected coordinates, manual and draggable pins, photo attachment, the stock workflow and history, coverage, CSV download, a foreground reminder with snooze, and crew checklist access.
 - The hosted project accepted all three demonstration logins and enforced citizen and operator role boundaries. A hosted operator update appeared in the guest view, and the original status was restored. That confirmation updated the station timestamp and version.
 - The hosted report journey tested exact coordinates, a duplicate-safe retry, pending and rejected privacy, and the rounded public projection. The hosted cleanup journey tested join, withdrawal, cancellation, and atomic completion. The QA run created two test reports and two QA-labeled cleanup events.
 - The new database tables and Storage policies still require the hosted migration rollout. The hosted tests used one citizen login. Live OpenRouteService still needs its server key.

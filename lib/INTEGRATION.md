@@ -2,7 +2,7 @@
 
 ## Phase 1 checkpoint
 
-Import browser-facing types and allowed values from `@/lib/types`. Use the interfaces in `@/hooks/useSession`, `@/hooks/useReliefData` and `@/hooks/useCityData` to type frontend adapters. The runtime session, relief and city hooks are available, with station confirmation, report submission and review, and the weather HTTP handler. See [database and Auth setup](../supabase/README.md).
+Import browser-facing types and allowed values from `@/lib/types`. Use the interfaces in `@/hooks/useSession`, `@/hooks/useReliefData` and `@/hooks/useCityData` to type frontend adapters. The runtime session, relief and city hooks are available, with station confirmation, report submission and review, cleanup workflows, and the weather HTTP handler. See [database and Auth setup](../supabase/README.md).
 
 For UI development, call `createDevelopmentFixtures(new Date())` from `@/lib/fixtures/development` once per preview session. Pass `city.publicLayers` to the map, `city.citizenActivity` to the citizen preview, and `operator` or `admin` to the corresponding previews. Render `developmentFixtureLabel` alongside preview data. Preview profiles and UUIDs are synthetic. Use `developmentSampleTrip` only for its named preset and fixed pins.
 
@@ -40,6 +40,14 @@ Read weather from the same hook or `GET /api/weather`. Show `isStale` and the ag
 - Use `getCommunity("pending")` for the admin moderation queue. Call `reviewReport({ id, expectedVersion, action })`. On 409, refetch the queue or the report before retrying. Rejection stays private.
 - `useCityData` refetches public data after a public Broadcast invalidation. The message carries no report data. The hook also refetches on focus, connectivity recovery and a 15-second visible polling interval. Private activity is read under the signed-in account and is discarded when the identity changes.
 - Evidence uploads are disabled. Use text-only reporting and keep report descriptions and exact locations in private views.
+
+## Phase 5 Community Action wiring
+
+- For the published list, call `getCleanups()` or render `useCityData().publicLayers.data?.cleanups`. The default list is scheduled cleanups. Pass a status to `getCleanups` for completed or cancelled events. For details, call `getCleanup(id)` from `@/lib/city`. Use the returned `event` and `nearbyRelief`. If the relief read is unavailable or no station qualifies, the event still opens and the list is empty. Render “No confirmed nearby point” and retain the general weather caveat.
+- To live-update the shortlist while keeping the detail open, combine the current public event with the latest station snapshot via `getCleanupRelief(stations, event, sync.lastSyncedAt, nowMs)` from `@/lib/engine/cleanupRelief`. It reuses Heat Relief eligibility and returns at most three points within 1 km, ordered by straight-line distance.
+- Admins create from a verified report with `createCleanup`. Keep the request UUID and form values for retries. Send the report's current version and ISO dates with a time-zone offset. Choose a public venue and use a public-safe title, meeting point and completion summary.
+- Signed-in citizens call `setParticipation({ eventId, action })`. Use the acknowledged `state` and `joinedCount`. Changes are allowed before the start while scheduled. A 409 means refetch the event or activity before retrying. The My Activity hook keeps membership scoped to the current user. The public DTO carries the aggregate count and omits roster details.
+- Admins use `manageCleanup({ id, expectedVersion, action })`, with a summary for completion. Cancellation restores the linked report to verified. Completion becomes available at the start and resolves the linked report in the same transaction. Call `getCleanupRoster(id)` only in the admin workspace.
 
 ## Data and visibility
 

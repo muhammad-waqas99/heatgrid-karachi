@@ -1,6 +1,8 @@
 import type { DatabaseRows } from "./database.types";
+import { getCleanupRelief } from "./engine/cleanupRelief";
 import type { ContractError, Result } from "./errors";
 import type { AccountQueries, AdminQueries, PublicQueries } from "./queries";
+import { getRelief } from "./relief";
 import type { CityLayerFilters, CityMutations } from "./rpc";
 import { parseSessionProfile } from "./session-profile";
 import { getSupabaseBrowserClient, type HeatGridClient } from "./supabase";
@@ -11,8 +13,8 @@ import {
   reportSeverities,
   reportStatuses,
 } from "./types";
-import type { AccountRole, CityLayers, Profile } from "./types";
-import { isValidUuid, isValidVersion, normalizeReportSubmission } from "./validation";
+import type { AccountRole, CityLayers, CleanupStatus, Profile, PublicCleanupEvent } from "./types";
+import { isValidUuid, isValidVersion, normalizeCleanupCreation, normalizeReportSubmission, normalizeRequiredText } from "./validation";
 
 const reportColumns = "id,reporter_id,category,severity,description,lat,lng,public_lat,public_lng,status,station_id,version,is_demo,created_at,updated_at";
 const membershipColumns = "event_id,state,joined_at,updated_at";
@@ -286,6 +288,128 @@ export const reviewReport: CityMutations["reviewReport"] = async ({ id, expected
     if (error || !data) return { ok: false, error: reportError(error?.code) };
     notifyCityChange();
     return { ok: true, data };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+};
+
+export async function getCleanups(status?: CleanupStatus): Promise<Result<readonly PublicCleanupEvent[]>> {
+  const result = await getCityLayers({ reportStatuses: [], cleanupStatuses: status ? [status] : undefined });
+  return result.ok ? { ok: true, data: result.data.cleanups } : result;
+}
+
+export const getCleanup: PublicQueries["getCleanup"] = async (id) => {
+  const [layers, relief] = await Promise.all([
+    getCityLayers({ cleanupId: id, reportStatuses: [] }),
+    getRelief(),
+  ]);
+
+  if (!layers.ok) return layers;
+  const event = layers.data.cleanups[0];
+  if (!event) return { ok: true, data: null };
+
+  const nearbyRelief = relief.ok ? getCleanupRelief(relief.data.stations, event, relief.data.asOf) : [];
+  return { ok: true, data: { event, nearbyRelief } };
+};
+
+const cleanupInvalid = {
+  code: "invalid_input", status: 400, message: "Check the cleanup details, venue and dates.",
+} satisfies ContractError;
+
+function cleanupError(code?: string): ContractError {
+  switch (code) {
+    case "PT400": return cleanupInvalid;
+    case "PT404": return { code: "not_found", status: 404, message: "Cleanup or linked report not found." };
+    case "PT409":
+    case "40001": return { code: "conflict", status: 409, message: "The cleanup state or available slots changed. Refresh before retrying." };
+    default: return reportError(code);
+  }
+}
+
+export const createCleanup: CityMutations["createCleanup"] = async (input) => {
+  const request = normalizeCleanupCreation(input);
+  if (!request) return { ok: false, error: cleanupInvalid };
+  const access = await checkAccess(["admin"]);
+  if (!access.ok) return access;
+
+  try {
+    const { id, reportId, expectedReportVersion, title, venue, lat, lng, startsAt, endsAt, capacity } = request;
+    const { data, error } = await access.data.client.rpc("create_cleanup", {
+      id, report_id: reportId, expected_report_version: expectedReportVersion,
+      title, venue, lat, lng, starts_at: startsAt, ends_at: endsAt, capacity,
+    }).abortSignal(requestSignal());
+    if (error || !data) return { ok: false, error: cleanupError(error?.code) };
+
+    notifyCityChange();
+    return { ok: true, data: { event: mapEvent(data.event), report: mapReport(data.report) } };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+};
+
+export const setParticipation: CityMutations["setParticipation"] = async ({ eventId, action }) => {
+  if (!isValidUuid(eventId) || (action !== "join" && action !== "leave")) return { ok: false, error: cleanupInvalid };
+  const access = await checkAccess(["citizen"]);
+  if (!access.ok) return access;
+
+  try {
+    const { data, error } = await access.data.client.rpc("set_participation", {
+      event_id: eventId, action,
+    }).abortSignal(requestSignal()).single();
+    if (error || !data) {
+      if (error?.code === "PT409") notifyCityChange();
+      return { ok: false, error: cleanupError(error?.code) };
+    }
+
+    notifyCityChange();
+    return { ok: true, data: { state: data.state, joinedCount: data.joined_count } };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+};
+
+export const manageCleanup: CityMutations["manageCleanup"] = async ({ id, expectedVersion, action, summary }) => {
+  const completionSummary = action === "complete" ? normalizeRequiredText(summary, 500) : null;
+  if (!isValidUuid(id) || !isValidVersion(expectedVersion)
+    || (action !== "cancel" && action !== "complete")
+    || (action === "cancel" && summary !== undefined) || (action === "complete" && !completionSummary)) {
+    return { ok: false, error: cleanupInvalid };
+  }
+  const access = await checkAccess(["admin"]);
+  if (!access.ok) return access;
+
+  try {
+    const identity = { id, expected_version: expectedVersion };
+    const args = completionSummary
+      ? { ...identity, action: "complete" as const, summary: completionSummary }
+      : { ...identity, action: "cancel" as const };
+    const { data, error } = await access.data.client.rpc("manage_cleanup", args).abortSignal(requestSignal());
+    if (error || !data) return { ok: false, error: cleanupError(error?.code) };
+
+    notifyCityChange();
+    return { ok: true, data: { event: mapEvent(data.event), report: mapReport(data.report) } };
+  } catch {
+    return { ok: false, error: cityUnavailable };
+  }
+};
+
+export const getCleanupRoster: AdminQueries["getCleanupRoster"] = async (eventId) => {
+  if (!isValidUuid(eventId)) return { ok: false, error: cleanupInvalid };
+  const access = await checkAccess(["admin"]);
+  if (!access.ok) return access;
+
+  try {
+    const { data, error } = await access.data.client.from("cleanup_participants")
+      .select("event_id,user_id,state,joined_at,updated_at").eq("event_id", eventId)
+      .order("joined_at").order("user_id").abortSignal(requestSignal());
+    if (error || !data) return { ok: false, error: cleanupError(error?.code) };
+
+    return {
+      ok: true,
+      data: data.map(({ event_id, user_id: userId, state, joined_at: joinedAt, updated_at: updatedAt }) => ({
+        eventId: event_id, userId, state, joinedAt, updatedAt,
+      })),
+    };
   } catch {
     return { ok: false, error: cityUnavailable };
   }

@@ -139,3 +139,21 @@ test("nearby discovery ranks eligible stations by distance with a stable ID tie-
   assert.deepEqual(ranked[2].eligibleFor, ["shade"]);
   assert.deepEqual(getNearbyRelief(stations, origin, timeBefore(3), now), []);
 });
+
+test("cleanup relief takes at most three eligible stations within one kilometre", async () => {
+  const { getCleanupRelief } = await import("../lib/engine/cleanupRelief.ts");
+  const venue = { lat: 24.86, lng: 67.03 };
+  const stations = [
+    { ...station, ...venue, id: "closed", status: "closed" },
+    { ...station, ...venue, id: "aging", checkedAt: timeBefore(30) },
+    { ...station, ...venue, id: "a", water: false },
+    { ...station, ...venue, id: "b", lat: 24.861 },
+    { ...station, ...venue, id: "c", lat: 24.8689 },
+    { ...station, ...venue, id: "d", lat: 24.86895 },
+    { ...station, ...venue, id: "outside", lat: 24.8691 },
+  ];
+  assert.deepEqual(getCleanupRelief(stations, venue, timeBefore(0), now).map((point) => point.station.id), ["a", "b", "c"]);
+  assert.deepEqual(getCleanupRelief(stations.filter((point) => point.id !== "a" && point.id !== "b"), venue,
+    timeBefore(0), now).map((point) => point.station.id), ["c", "d"]);
+  assert.deepEqual(getCleanupRelief(stations, venue, timeBefore(3), now), []);
+});

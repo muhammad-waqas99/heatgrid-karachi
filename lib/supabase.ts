@@ -13,7 +13,14 @@ type SupabaseDatabase = {
       };
     };
     Views: Record<never, never>;
-    Functions: { [Name in keyof RpcContracts]: RpcContracts[Name] };
+    Functions: {
+      [Name in keyof RpcContracts]: {
+        Args: RpcContracts[Name]["Args"];
+        Returns: Name extends "review_report" | "set_participation"
+          ? RpcContracts[Name]["Returns"][]
+          : RpcContracts[Name]["Returns"];
+      };
+    };
   };
 };
 

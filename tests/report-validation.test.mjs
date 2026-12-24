@@ -36,3 +36,21 @@ test("report validation rejects invalid categories, pins, links and text", async
     { lat: sample.lng, lng: sample.lat }, { stationId: "bad-id" },
   ]) assert.equal(normalizeReportSubmission({ ...sample, ...changes }), null);
 });
+
+test("cleanup creation requires a well-formed public venue, capacity and offset-aware time range", async () => {
+  const { normalizeCleanupCreation } = await import("../lib/validation.ts");
+  const request = {
+    id: "10000000-0000-4000-8000-000000000201",
+    reportId: sample.id, expectedReportVersion: 2, title: " Cleanup ", venue: " Public park entrance ",
+    lat: 24.861, lng: 67.031, startsAt: "2026-12-25T10:00:00+05:00", endsAt: "2026-12-25T11:00:00+05:00", capacity: 10,
+  };
+  assert.deepEqual(normalizeCleanupCreation(request), {
+    ...request, title: "Cleanup", venue: "Public park entrance",
+    startsAt: "2026-12-25T05:00:00.000Z", endsAt: "2026-12-25T06:00:00.000Z",
+  });
+  for (const changes of [
+    { title: " " }, { title: "a".repeat(101) }, { venue: "x".repeat(201) }, { capacity: 0 },
+    { capacity: 1.5 }, { startsAt: "2026-12-25T10:00:00" }, { endsAt: request.startsAt },
+    { endsAt: "invalid" }, { lat: 25.3 }, { expectedReportVersion: 0 },
+  ]) assert.equal(normalizeCleanupCreation({ ...request, ...changes }), null);
+});

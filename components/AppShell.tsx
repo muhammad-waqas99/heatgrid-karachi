@@ -116,6 +116,7 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
   const main = useRef<HTMLElement>(null);
   useEntrance(main, pathname, ".screen-heading");
   const Provider = liveMode ? LiveProvider : PreviewProvider;
+  if (pathname === "/showcase") return children;
   return (
     <Provider startedAt={startedAt}>
       <ReminderProvider>

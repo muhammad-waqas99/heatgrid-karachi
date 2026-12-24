@@ -99,3 +99,7 @@ The full owner-supplied showcase HTML, embedded assets and original scripts are 
 Trip has an explicit Find nearby water button, disabled until a pin exists. It ranks the three nearest records around the active location field and scrolls to the results. Changing a pin clears the last explicit search. Distances and unconfirmed availability remain labelled.
 
 Follow-up verification passed strict TypeScript, ESLint and production build. Chrome verified the nearby button starts disabled, selects a landmark and displays three results, loads the complete showcase, follows its primary action into the actual city map, opens Trip in the parent app, checks all ten route targets return HTTP 200, and checks mobile width without browser script errors. The showcase browser run used reduced motion. Original source preservation was also checked by comparing the copied HTML after removing the single integration script tag.
+
+## Fullscreen showcase
+
+The showcase route now fills the browser viewport, omits the app sidebar and top bar, and provides an Exit showcase link back to the city map. Lint and production build including strict TypeScript passed. Chrome verified exact viewport dimensions at 1440 × 960 and 390 × 844, absence of app chrome, and restored primary navigation after using Exit. No Vercel deployment was performed for this change.

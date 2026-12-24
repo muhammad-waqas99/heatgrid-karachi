@@ -27,8 +27,11 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
   const example = route?.source === "demo";
   const line = useMemo(() => route?.geometry.coordinates.map(([lng, lat]): Point => [lat, lng]), [route]);
   const [error, setError] = useState("");
+  const [nearbyPoint, setNearbyPoint] = useState<Point>();
+  const [selectedPoint, setSelectedPoint] = useState<Point>();
+  const nearbyPanel = useRef<HTMLDivElement>(null);
   const waterStations = camps.filter((camp) => camp.water === true);
-  const anchor = from ?? to;
+  const anchor = nearbyPoint ?? from ?? to;
   const nearby = waterStations
     .map((camp) => ({ camp, distanceM: anchor ? distance(anchor, camp.point) : undefined }))
     .sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0) || a.camp.id.localeCompare(b.camp.id))
@@ -86,6 +89,8 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
       setTo(undefined);
     }
     clearRoute();
+    setNearbyPoint(undefined);
+    setSelectedPoint(point);
     setError("");
     if (field === "Start") {
       setFrom(point);
@@ -104,6 +109,8 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
   function loadSample() {
     clearRoute();
     const { from, to } = sample.request;
+    setNearbyPoint(undefined);
+    setSelectedPoint([from[1], from[0]]);
     setFrom([from[1], from[0]]);
     setTo([to[1], to[0]]);
     setError("");
@@ -143,7 +150,10 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
               key={field}
               className="point-choice"
               aria-pressed={field === target}
-              onClick={() => setTarget(field)}
+              onClick={() => {
+                setTarget(field);
+                setSelectedPoint(index ? to : from);
+              }}
             >
               <span>{field}</span>
               <strong>{name(index ? to : from)}</strong>
@@ -168,6 +178,19 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
             </select>
           </label>
           <Locate onPoint={pick} />
+          <button
+            className="btn"
+            disabled={!from && !to}
+            onClick={() => {
+              const point = selectedPoint ?? (target === "Destination" ? to ?? from : from ?? to);
+              if (!point) return;
+              setNearbyPoint(point);
+              nearbyPanel.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
+            }}
+          >
+            Find nearby water
+          </button>
+          <small>Select a location, then find its three nearest water stations. No routing key is needed.</small>
           {error && <p role="alert">{error}</p>}
           {from && to && (
             <p>
@@ -226,8 +249,8 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
               })}
             </div>
           )}
-          <div className="panel stack" aria-label="Nearby water stations">
-            <h2>{from ? "Water stations nearest your start" : to ? "Water stations nearest your destination" : "Water stations in Karachi"}</h2>
+          <div ref={nearbyPanel} className="panel stack" aria-label="Nearby water stations" aria-live="polite">
+            <h2>{nearbyPoint ? "Water stations near your selected location" : from ? "Water stations nearest your start" : to ? "Water stations nearest your destination" : "Water stations in Karachi"}</h2>
             <p>Distances are straight-line estimates. Check availability before travelling.</p>
             {!nearby.length && <p>No water station records are available. Refresh the city data and try again.</p>}
             {nearby.map(({ camp, distanceM }) => (

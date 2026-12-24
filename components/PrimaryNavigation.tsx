@@ -20,6 +20,7 @@ const destinations = [
   { label: "Cleanups", href: "/cleanups", icon: CalendarDays },
   { label: "Report", href: "/reports/new", icon: Flag },
   { label: "Safety", href: "/safety", icon: ShieldPlus },
+  { label: "Showcase", href: "/showcase", icon: LayoutDashboard },
 ];
 
 const portals = {

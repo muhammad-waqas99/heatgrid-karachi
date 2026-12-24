@@ -91,3 +91,11 @@ Trip station markers now remain visible before requesting a route. A separate li
 The authenticated showcase seed added eight labelled reports and four future cleanup events. Six reports are public (four scheduled and two verified), while two pending reports belong to the second demo citizen. No existing records were changed by the seed. The command and local variable names are documented in `supabase/README.md`.
 
 Verification passed for lint, strict TypeScript, 25 Node tests and the production build. A targeted Chrome run against hosted station data verified three nearby stations before a route, destination selection, sample corridor stops with line distances, visible water markers and mobile document width. Live routing remains blocked by the missing provider key.
+
+## Showcase integration and explicit nearby search
+
+The full owner-supplied showcase HTML, embedded assets and original scripts are retained in `public/showcase/index.html`. The sole source addition loads `app-links.js`, which connects primary actions to live app routes and provides ten route links. The original section navigation, theme, language, reduced-motion fallback and 3D presentation remain available. `/showcase` embeds the showcase, and primary navigation links to it. Administrative and citizen destinations retain their existing access checks.
+
+Trip has an explicit Find nearby water button, disabled until a pin exists. It ranks the three nearest records around the active location field and scrolls to the results. Changing a pin clears the last explicit search. Distances and unconfirmed availability remain labelled.
+
+Follow-up verification passed strict TypeScript, ESLint and production build. Chrome verified the nearby button starts disabled, selects a landmark and displays three results, loads the complete showcase, follows its primary action into the actual city map, opens Trip in the parent app, checks all ten route targets return HTTP 200, and checks mobile width without browser script errors. The showcase browser run used reduced motion. Original source preservation was also checked by comparing the copied HTML after removing the single integration script tag.

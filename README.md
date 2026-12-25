@@ -28,3 +28,9 @@ The map opens in Karachi East. Discovery, reporting, manual trip points and link
 Apply the backend-owner setup in [Supabase setup](supabase/README.md) on the authorized project. The session and city hooks read public and role-scoped data separately. Report, cleanup, and station writes go through the versioned backend RPCs. See the [Architecture V3 checklist](HEATGRID-STATUS.md) for verification and dependencies.
 
 Copy `.env.example` to an untracked `.env.local` when connecting services. The two `NEXT_PUBLIC_SUPABASE_*` settings are the project URL and publishable key. Set both values before building. Live routing awaits the backend route handler. Keep `ORS_API_KEY` server-side when the handler is available.
+
+## Vercel deployment
+
+The repository includes `vercel.json` to select Next.js, run `npm ci` and `npm run build`, and deploy the `.next` output. Set the Vercel project Root Directory to the repository root, where `package.json` lives. Deploying only `public/` serves static showcase files and returns 404 for application routes.
+
+Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for the deployment environment before building. Keep `ORS_API_KEY` server-side when live directions are enabled. Never deploy account passwords or service-role keys. After changing project settings or environment values, create a new deployment and verify `/`, `/trip`, `/login`, `/cleanups` and `/showcase` on its public URL.

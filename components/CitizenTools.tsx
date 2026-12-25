@@ -1,4 +1,5 @@
 "use client";
+import { AnimatedDisclosure } from "./Disclosure";
 import {CustomSelect} from "./CustomSelect";
 
 import { useCallback, useState, type FormEvent } from "react";
@@ -102,8 +103,7 @@ function RequestForm({ refresh }: { refresh: () => Promise<void> }) {
   }
 
   return (
-    <details className="entry">
-      <summary>Request a water station, shelter or supplies</summary>
+    <AnimatedDisclosure className="entry" label="Request a water station, shelter or supplies">
       <form className="stack mt-4" onSubmit={submit}>
         <MapLoader items={[]} pins={point ? [point] : []} focus={point} onPin={pick} onPinMove={(_, location) => pick(location)} />
         <Locate onPoint={pick} />
@@ -117,7 +117,7 @@ function RequestForm({ refresh }: { refresh: () => Promise<void> }) {
         {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
         <button className="btn" disabled={mutation.pending}>Submit relief request</button>
       </form>
-    </details>
+    </AnimatedDisclosure>
   );
 }
 

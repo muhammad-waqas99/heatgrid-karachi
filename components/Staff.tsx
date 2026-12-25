@@ -1,4 +1,5 @@
 "use client";
+import { AnimatedDisclosure } from "./Disclosure";
 import {CustomSelect} from "./CustomSelect";
 
 import { createCleanup, getCleanupRoster, manageCleanup, reviewReport } from "@/lib/city";
@@ -258,8 +259,7 @@ function Schedule({ report }: { report: Report }) {
     );
   }
   return (
-    <details>
-      <summary className="text-link cursor-pointer py-2">Schedule a cleanup</summary>
+    <AnimatedDisclosure label="Schedule a cleanup">
       <form className="stack panel" onSubmit={create}>
         <label className="field">
           Event title
@@ -293,7 +293,7 @@ function Schedule({ report }: { report: Report }) {
           {mutation.pending ? "Scheduling…" : live ? "Schedule cleanup" : "Create demo cleanup"}
         </button>
       </form>
-    </details>
+    </AnimatedDisclosure>
   );
 }
 
@@ -416,10 +416,9 @@ function ManageEvents() {
           </p>
           {live && <Roster id={event.id} />}
           {live && (
-            <details>
-              <summary>Crew checklist</summary>
+            <AnimatedDisclosure label="Crew checklist">
               <CleanupChecklist eventId={event.id} admin active={event.status === "Scheduled"} />
-            </details>
+            </AnimatedDisclosure>
           )}
           {event.status === "Scheduled" && (!live || event.version !== undefined) && (
             <form

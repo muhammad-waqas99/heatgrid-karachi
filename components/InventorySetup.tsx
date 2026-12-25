@@ -1,4 +1,5 @@
 "use client";
+import { AnimatedDisclosure } from "./Disclosure";
 import {CustomSelect} from "./CustomSelect";
 
 import { useState, type FormEvent } from "react";
@@ -31,8 +32,7 @@ export function InventorySetup({ inventory, refresh }: { inventory: readonly Inv
   }
 
   return (
-    <details className="entry">
-      <summary>Configure station inventory</summary>
+    <AnimatedDisclosure className="entry" label="Configure station inventory">
       <form className="stack mt-4" onSubmit={save}>
         <label className="field">Supply station<CustomSelect required value={stationId} onChange={(event) => {
           setStationId(event.target.value);
@@ -57,6 +57,6 @@ export function InventorySetup({ inventory, refresh }: { inventory: readonly Inv
         <button className="btn outline" disabled={!stationId || mutation.pending}>Save inventory setup</button>
       </form>
       {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
-    </details>
+    </AnimatedDisclosure>
   );
 }

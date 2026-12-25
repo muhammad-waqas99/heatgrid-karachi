@@ -31,6 +31,7 @@ export interface Station extends Place {
 }
 
 export interface Report extends Place {
+  previewPhotos?: Blob[];
   severity: string;
   version?: number;
   isDemo?: boolean;

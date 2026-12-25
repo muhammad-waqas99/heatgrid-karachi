@@ -43,3 +43,11 @@ Use a disposable localhost PostgreSQL instance with a `heatgrid_cleanup_test` da
 ## Additional showcase data
 
 Run `node --env-file=.env.local supabase/seed-demo.mjs` against the authorized demo. Set `HEATGRID_CITIZEN2_EMAIL`, `HEATGRID_CITIZEN2_PASSWORD`, `HEATGRID_ADMIN_EMAIL` and `HEATGRID_ADMIN_PASSWORD` in ignored local configuration. The script uses authenticated RPCs to create eight labelled demonstration reports and four future cleanup events with stable IDs. Repeating the command preserves existing records. Two pending reports stay private to the test citizen, two are verified, and four are scheduled for cleanup. Existing events keep their dates on reruns.
+
+## Private report photos
+
+Apply migrations through 017 together with this application version. In addition to the two public Supabase variables, set **server-only** `SUPABASE_SERVICE_ROLE_KEY` and a random `CRON_SECRET` in the server environment. Never prefix either with NEXT_PUBLIC. The private heatgrid-evidence bucket and original read policies come from 013. Migration 017 disables direct client uploads. The Node route checks the caller's bearer token and their RLS-visible report or completed cleanup, decodes images with Sharp and uses the service credential only for private storage writes and expired-object maintenance. Signed reads last 60 seconds. Previously stored images aren't re-encoded.
+
+A report saves first. Up to three site images can follow. Failed uploads can be retried with the same ID or attached later from the saved report. Only an admin can add the after photo for a completed cleanup. Storage errors never delete an accepted report. After 15 minutes an unlinked upload cannot be attached. The daily Vercel cron calls GET /api/evidence with the cron bearer secret to remove up to 100 unlinked objects older than one hour. On other hosts schedule that same authenticated request. Monitor failures and backlog. Never delete storage rows with SQL.
+
+For staging, verify submission and reload with two citizens and an admin. Check that an unrelated user cannot list or sign a photo. Verify expiration, failed upload recovery, and scheduled cleanup in a disposable project. Preview files remain in memory only.

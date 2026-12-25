@@ -1,4 +1,5 @@
 "use client";
+import { DataTableDrawer } from "./Disclosure";
 
 import { useRef } from "react";
 import { usePreview } from "./demo/Preview";
@@ -20,6 +21,33 @@ function Bars({ title, rows, unit, total }: { title: string; rows: Row[]; unit: 
           {total} {labelUnit}
         </small>
       </figcaption>
+      {total > 0 && title.startsWith("My ") && (
+        <div
+          className="activity-ring"
+          aria-hidden
+          style={{
+            background:
+              "conic-gradient(" +
+              rows
+                .map(([, v, tone], i) => {
+                  const start = rows.slice(0, i).reduce((a, r) => a + r[1], 0);
+                  return (
+                    "var(--chart-" +
+                    tone +
+                    ") " +
+                    (start / total) * 100 +
+                    "% " +
+                    ((start + v) / total) * 100 +
+                    "%"
+                  );
+                })
+                .join(",") +
+              ")",
+          }}
+        >
+          <b>{total}</b>
+        </div>
+      )}
       {total > 0 && title === "Review status" && (
         <div className="proportions" aria-hidden>
           {rows.map(([label, value, tone]) => (
@@ -84,8 +112,7 @@ function Bars({ title, rows, unit, total }: { title: string; rows: Row[]; unit: 
         })
       )}
       {total > 0 && (
-        <details className="chart-values">
-          <summary>Data table</summary>
+        <DataTableDrawer title={title}>
           <table>
             <caption>
               {title} · {unit}
@@ -101,7 +128,7 @@ function Bars({ title, rows, unit, total }: { title: string; rows: Row[]; unit: 
               ))}
             </tbody>
           </table>
-        </details>
+        </DataTableDrawer>
       )}
     </figure>
   );

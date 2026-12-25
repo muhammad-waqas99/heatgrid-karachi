@@ -1,4 +1,5 @@
 "use client";
+import { AnimatedDisclosure } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
 
 import { setParticipation } from "@/lib/city";
@@ -11,7 +12,7 @@ import { Capacity, Analytics, CitizenCharts } from "./Charts";
 import Link from "next/link";
 import { Glide, useEntrance } from "./Motion";
 import { Handoff, Tally } from "./OverviewControls";
-import { Users, ChevronDown, ArrowUpRight, CalendarDays, MapPin } from "lucide-react";
+import { Droplets, Route, Flag, Users, ChevronDown, ArrowUpRight, CalendarDays, MapPin } from "lucide-react";
 import { useRef, useEffect, useState } from "react";
 import { usePreview, type LiveWorkspace } from "./demo/Preview";
 import {
@@ -30,6 +31,7 @@ import { Locate, Weather } from "./Shared";
 import { CitizenTools, ReportTimeline } from "./CitizenTools";
 import { Forecast } from "./Forecast";
 import { CleanupChecklist } from "./CleanupChecklist";
+import { ReportPhotos } from "./ReportPhotos";
 import { EvidencePanel } from "./EvidencePanel";
 
 function getNearbyCamps(event: Cleanup, camps: Station[], clock: number, live?: LiveWorkspace) {
@@ -377,10 +379,9 @@ export function EventList() {
       </div>
       <div className="cleanup-extras">
         <Weather />
-        <details className="panel">
-          <summary>Participation overview</summary>
+        <AnimatedDisclosure className="panel" label="Participation overview">
           <Analytics tab="Cleanups" cleanups={filtered} />
-        </details>
+        </AnimatedDisclosure>
       </div>
     </div>
   );
@@ -453,6 +454,7 @@ export function ReportDetails({ id }: { id: string }) {
               />
             </div>
           )}
+          {!live && privateView && <ReportPhotos reportId={id} preview />}
           <ol className="timeline">
             <li>
               Reported <time dateTime={report.created}>{stamp(report.created)}</time>
@@ -638,20 +640,37 @@ export function Activity() {
     <>
       <ScreenHeading section="Citizen" title="My activity" />
       <div className="citizen-hub">
-        <div className="panel stack">
-          <h2>Relief in Karachi</h2>
-          <div className="row wrap">
-            <Link href="/" className="btn">
-              Find water and shade
-            </Link>
-            <Link href="/trip" className="btn outline">
-              Plan a trip
-            </Link>
-            <Link href="/cleanups" className="text-link">
-              Find a cleanup
-            </Link>
+        <section className="panel activity-intro">
+          <h2>Your contributions</h2>
+          <div className="activity-stats">
+            {[
+              ["Total reports", own.length],
+              ["Pending reports", own.filter((r) => r.status === "Pending").length],
+              ["Resolved reports", own.filter((r) => r.status === "Resolved").length],
+              ["Cleanup registrations", joined.length],
+            ].map(([label, n]) => (
+              <div key={label}>
+                <strong>{live && !live.data.ownActivity?.data ? "—" : <Tally value={Number(n)} />}</strong>
+                <span>{label}</span>
+              </div>
+            ))}
           </div>
-        </div>
+          <div className="activity-shortcuts">
+            {(
+              [
+                ["/", "Find water", Droplets],
+                ["/trip", "Plan trip", Route],
+                ["/reports/new", "Report issue", Flag],
+                ["/cleanups", "Find cleanup", CalendarDays],
+              ] as const
+            ).map(([href, label, Icon]) => (
+              <Link key={href} href={href}>
+                <Icon size={18} />
+                {label}
+              </Link>
+            ))}
+          </div>
+        </section>
         <WeatherCard />
       </div>
       <div className="toolstrip">
@@ -692,14 +711,17 @@ export function Activity() {
             <p>{own.length ? "No matching reports." : "Your submitted reports will appear here."}</p>
           )}
           {reports.map((item) => (
-            <Link className="entry" key={item.id} href={"/reports/" + item.id}>
-              <h3>{item.name}</h3>
-              <div className="row between wrap">
-                {item.area}
-                <span className="badge">{item.status}</span>
-              </div>
-              <small>{stamp(item.updated)}</small>
-            </Link>
+            <article key={item.id} className="history-item">
+              <Link className="entry" href={"/reports/" + item.id}>
+                <h3>{item.name}</h3>
+                <div className="row between wrap">
+                  {item.area}
+                  <span className="badge">{item.status}</span>
+                </div>
+                <small>{stamp(item.updated)}</small>
+              </Link>
+              <ReportPhotos reportId={item.id} preview={!live} />
+            </article>
           ))}
         </section>
         <section className="stack">
@@ -716,8 +738,7 @@ export function Activity() {
             <EventRow key={item.id} event={item} />
           ))}
           {withdrawals.length > 0 && (
-            <details className="entry">
-              <summary>Withdrawn cleanup registrations</summary>
+            <AnimatedDisclosure className="entry" label="Withdrawn cleanup registrations">
               <ul>
                 {withdrawals.map(({ event, updatedAt }) => (
                   <li key={event.id}>
@@ -728,7 +749,7 @@ export function Activity() {
                   </li>
                 ))}
               </ul>
-            </details>
+            </AnimatedDisclosure>
           )}
         </section>
       </div>

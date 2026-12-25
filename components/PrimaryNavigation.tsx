@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Droplet,
   Map,
   Flag,
   CalendarDays,
@@ -19,6 +20,7 @@ const destinations = [
   { label: "Plan trip", href: "/trip", icon: Route },
   { label: "Cleanups", href: "/cleanups", icon: CalendarDays },
   { label: "Report", href: "/reports/new", icon: Flag },
+  { label: "Water Reminder", href: "/water-reminder", icon: Droplet },
   { label: "Safety", href: "/safety", icon: ShieldPlus },
   { label: "Showcase", href: "/showcase", icon: LayoutDashboard },
 ];

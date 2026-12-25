@@ -306,3 +306,144 @@ footer.wrap {
     margin-bottom: 44px;
   }
 }
+
+.live-app-links [hidden] {
+  display: none;
+}
+.app-launcher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 44px;
+  border-radius: 13px;
+  background: var(--hg-action);
+  color: var(--hg-on-action);
+  font-weight: 650;
+  padding: 0 16px;
+  white-space: nowrap;
+}
+.app-launcher:after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: translateY(2px) rotate(-45deg);
+}
+.app-launcher[aria-expanded="true"]:after {
+  transform: translateY(-2px) rotate(135deg);
+}
+footer.wrap {
+  padding-inline: clamp(4px, 1vw, 16px);
+}
+footer .status {
+  gap: clamp(10px, 1.2vw, 20px);
+}
+footer #current {
+  min-width: 110px;
+}
+footer .live-app-links [role="navigation"] {
+  width: min(340px, 85vw);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-launcher:after {
+    transition: transform 0.23s;
+  }
+  #track button[aria-current]:after {
+    animation: progress-in 0.48s ease-out;
+    transform-origin: left;
+  }
+  @keyframes progress-in {
+    from {
+      transform: scaleX(0.1);
+    }
+  }
+}
+@media (max-width: 960px) {
+  footer .status {
+    gap: 6px;
+  }
+  .app-launcher {
+    padding-inline: 10px;
+    font-size: 13px;
+    gap: 8px;
+  }
+  footer #current {
+    min-width: 0;
+  }
+}
+@media (max-width: 674px), (max-width: 960px) and (min-height: 501px) {
+  footer.wrap {
+    grid-template-columns: minmax(0, 1fr) 96px;
+  }
+  footer .status {
+    display: flex;
+    grid-area: 1/2;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    width: 100%;
+  }
+  footer #count {
+    font-size: 16px;
+  }
+  footer #current {
+    display: block;
+    font-size: 11px;
+    line-height: 1.1;
+    text-align: center;
+  }
+  footer #track {
+    display: flex;
+    position: absolute;
+    bottom: 0;
+    left: 6px;
+    width: calc(100% - 116px);
+    height: 44px;
+  }
+  footer #track button {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    height: 44px;
+  }
+  footer .simulated {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .app-launcher {
+    font-size: 12px;
+    padding: 0 7px;
+  }
+}
+
+@media (min-width: 675px) and (max-width: 960px) and (max-height: 500px) {
+  footer #track {
+    display: flex;
+    gap: 4px;
+  }
+  footer #track button {
+    width: clamp(15px, 3vw, 26px);
+  }
+  footer #current {
+    display: block;
+    font-size: 12px;
+    max-width: 88px;
+  }
+  footer .simulated {
+    display: none;
+  }
+  footer #count {
+    font-size: 18px;
+  }
+}
+@media (min-width: 961px) and (max-width: 1100px) {
+  footer .simulated {
+    display: none;
+  }
+  footer #current {
+    display: block;
+  }
+}

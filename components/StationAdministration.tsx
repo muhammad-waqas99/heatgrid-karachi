@@ -1,4 +1,5 @@
 "use client";
+import { AnimatedDisclosure } from "./Disclosure";
 import {CustomSelect} from "./CustomSelect";
 
 import { useCallback, type FormEvent } from "react";
@@ -36,8 +37,7 @@ export function StationDetailsForm({ station, admin }: { station?: PublicStation
   }
 
   return (
-    <details className="entry">
-      <summary>{station ? admin ? "Edit station details" : "Edit operating hours" : "Register a station"}</summary>
+    <AnimatedDisclosure className="entry" label={station ? admin ? "Edit station details" : "Edit operating hours" : "Register a station"}>
       <form className="stack mt-4" key={station?.version} onSubmit={save}>
         {admin && (
           <>
@@ -55,7 +55,7 @@ export function StationDetailsForm({ station, admin }: { station?: PublicStation
         <button className="btn outline" disabled={mutation.pending}>Save station details</button>
         {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
       </form>
-    </details>
+    </AnimatedDisclosure>
   );
 }
 
@@ -145,8 +145,7 @@ function PartnerForm({ partner, refresh }: { partner?: ReliefPartner; refresh: (
   }
 
   return (
-    <details className="entry">
-      <summary>{partner ? partner.name + (partner.active ? "" : " · Inactive") : "Add partner organization"}</summary>
+    <AnimatedDisclosure className="entry" label={partner ? partner.name + (partner.active ? "" : " · Inactive") : "Add partner organization"}>
       <form className="stack mt-4" onSubmit={submit}>
         <label className="field">Organization name<input name="name" defaultValue={partner?.name} required minLength={2} maxLength={100} /></label>
         <label className="field">Organization type<CustomSelect name="category" defaultValue={partner?.category}>
@@ -160,7 +159,7 @@ function PartnerForm({ partner, refresh }: { partner?: ReliefPartner; refresh: (
         <button className="btn outline" disabled={mutation.pending}>Save partner</button>
         {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
       </form>
-    </details>
+    </AnimatedDisclosure>
   );
 }
 

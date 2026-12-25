@@ -8,7 +8,18 @@ import {
   type ButtonHTMLAttributes,
   type RefObject,
 } from "react";
-import { ChevronDown, Check, Sun, Moon, LogOut, LoaderCircle, Search, X, MapPin } from "lucide-react";
+import {
+  ChevronDown,
+  Check,
+  RotateCcw,
+  Sun,
+  Moon,
+  LogOut,
+  LoaderCircle,
+  Search,
+  X,
+  MapPin,
+} from "lucide-react";
 import { gsap } from "gsap";
 import type { MapItem } from "./MapLoader";
 
@@ -102,7 +113,15 @@ export function Tap({
     </button>
   );
 }
-export function HoldExit({ action, label }: { action: () => Promise<void | boolean>; label: string }) {
+export function HoldExit({
+  action,
+  label,
+  reset = false,
+}: {
+  reset?: boolean;
+  action: () => Promise<void | boolean>;
+  label: string;
+}) {
   const [holding, setHolding] = useState(false),
     [done, setDone] = useState(false),
     [busy, setBusy] = useState(false);
@@ -146,7 +165,7 @@ export function HoldExit({ action, label }: { action: () => Promise<void | boole
         disabled={busy || done}
         onClick={() => dialog.current?.showModal()}
       >
-        <LogOut size={16} />
+        {reset ? <RotateCcw size={16} /> : <LogOut size={16} />}
         {label}
       </Tap>
       <Tap
@@ -172,7 +191,7 @@ export function HoldExit({ action, label }: { action: () => Promise<void | boole
           if (!e.detail) dialog.current?.showModal();
         }}
       >
-        {done ? "Signed out" : "Hold to confirm"}
+        {done ? (reset ? "Reset" : "Signed out") : "Hold to confirm"}
       </Tap>
       <dialog ref={dialog} aria-label={label}>
         <h2>{label}?</h2>

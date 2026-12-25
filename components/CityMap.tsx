@@ -1,4 +1,6 @@
 "use client";
+import {StationStrip} from "./StationStrip";
+import { AnimatedDisclosure } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
 
 import { Resources } from "./Charts";
@@ -420,8 +422,7 @@ export function CityMap() {
             })}
           </div>
           {filters.includes("Waste") && (
-            <details className="waste-filters">
-              <summary>Waste filters</summary>
+            <AnimatedDisclosure className="waste-filters" label="Waste filters">
               <label>
                 Status
                 <CustomSelect
@@ -465,7 +466,7 @@ export function CityMap() {
                   <option>High</option>
                 </CustomSelect>
               </label>
-            </details>
+            </AnimatedDisclosure>
           )}
         </div>
         {!showList && (
@@ -644,7 +645,7 @@ export function CityMap() {
         {!showList && (
           <Handoff kind="stations" loading={!ready && !dataError}>
             {results.length > 0 && (
-              <div className="place-strip">
+              <StationStrip>
                 {results.map((item) => {
                   const Icon = icons[item.layer];
                   return (
@@ -667,7 +668,7 @@ export function CityMap() {
                     </button>
                   );
                 })}
-              </div>
+              </StationStrip>
             )}
           </Handoff>
         )}

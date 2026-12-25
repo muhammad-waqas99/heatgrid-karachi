@@ -22,7 +22,14 @@ begin
     raise exception 'Attachment accepted without object';
   exception when sqlstate 'PT400' then null;
   end;
+  begin
+    insert into storage.objects (bucket_id,name,metadata) values ('heatgrid-evidence',photo,'{"mimetype":"image/jpeg","size":120}');
+    raise exception 'Direct browser upload bypassed decoder';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
   insert into storage.objects (bucket_id,name,metadata) values ('heatgrid-evidence',photo,'{"mimetype":"image/jpeg","size":120}');
+  set local role authenticated;
   saved := public.attach_evidence(evidence,target,'before',photo);
   if saved is distinct from public.attach_evidence(evidence,target,'before',photo) then
     raise exception 'Evidence retry changed its record';
@@ -61,4 +68,24 @@ begin
     like '%89000000-0000-4000-8000-000000000020%' then raise exception 'Public projection leaked evidence'; end if;
 end
 $$;
+reset role;
+insert into storage.objects (bucket_id,name,metadata,created_at)
+select 'heatgrid-evidence','89000000-0000-4000-8000-000000000001/89000000-0000-4000-8000-000000000010/89000000-0000-4000-8000-0000000000'||n||'.jpg',
+'{"mimetype":"image/jpeg","size":120}',case when n=24 then now()-interval '2 hours' else now() end from generate_series(21,24) n;
+do $$ begin
+ if (select count(*) from public.expired_evidence())<>1 then raise exception 'Wrong orphan selection';end if;
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"89000000-0000-4000-8000-000000000001"}', true);
+do $$ declare n int; obj text; begin
+ for n in 21..24 loop
+ obj:='89000000-0000-4000-8000-0000000000'||n;
+ begin
+ perform public.attach_evidence(obj::uuid,'89000000-0000-4000-8000-000000000010','before','89000000-0000-4000-8000-000000000001/89000000-0000-4000-8000-000000000010/'||obj||'.jpg');
+ if n>22 then raise exception 'Site photo limit exceeded';end if;
+ exception when sqlstate 'PT409' then if n<=22 then raise;end if;
+ end;
+ end loop;
+ if has_function_privilege(current_user,'public.expired_evidence()','EXECUTE') then raise exception 'Orphan list exposed';end if;
+end $$;
 rollback;

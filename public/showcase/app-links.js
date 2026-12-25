@@ -12,7 +12,7 @@
     ["Sign up", "/signup"],
   ];
   const menu = document.querySelector(".live-app-links");
-  const trigger = menu.querySelector("summary");
+  const trigger = menu.querySelector(".app-launcher");
   const panel = menu.querySelector("[role=navigation]");
   const translations = [
     "Shehar ka naqsha",
@@ -53,7 +53,9 @@
     attributeFilter: ["lang"],
   });
   function close(restore = false) {
-    menu.open = false;
+    menu.removeAttribute("open");
+    panel.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
     if (restore) trigger.focus();
   }
   function fit() {
@@ -68,25 +70,31 @@
     panel.style.transformOrigin = above >= below ? "bottom left" : "top left";
     panel.style.top = above >= below ? "auto" : "calc(100% + 8px)";
   }
-  menu.addEventListener("toggle", () => {
-    if (menu.open) {
-      fit();
-      panel.scrollTop = 0;
-    }
+  trigger.addEventListener("click", () => {
+    if (!panel.hidden) return close();
+    menu.setAttribute("open", "");
+    trigger.setAttribute("aria-expanded", "true");
+    panel.hidden = false;
+    fit();
+    panel.scrollTop = 0;
+  });
+  menu.addEventListener("focusout", (e) => {
+    if (e.relatedTarget && !menu.contains(e.relatedTarget) && !e.relatedTarget.closest("#lang,#theme"))
+      close();
   });
   const resize = () => {
-    if (menu.open) fit();
+    if (!panel.hidden) fit();
   };
   window.addEventListener("resize", resize);
   window.visualViewport?.addEventListener("resize", resize);
   document.addEventListener("keydown", (e) => {
-    if (menu.open && e.key === "Escape") {
+    if (!panel.hidden && e.key === "Escape") {
       close(true);
       e.preventDefault();
     }
   });
   document.addEventListener("pointerdown", (e) => {
-    if (menu.open && !menu.contains(e.target) && !e.target.closest("#lang,#theme")) close();
+    if (!panel.hidden && !menu.contains(e.target) && !e.target.closest("#lang,#theme")) close();
   });
   document.addEventListener(
     "click",

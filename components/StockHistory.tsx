@@ -1,4 +1,5 @@
 "use client";
+import { AnimatedDisclosure } from "./Disclosure";
 
 import { useCallback, useState } from "react";
 import { getStockHistory, stockHistoryPageSize } from "@/lib/stock";
@@ -38,9 +39,8 @@ function MovementPage({ stationId, stationName }: { stationId?: string; stationN
 export function StockHistory({ stationId, stationName }: { stationId?: string; stationName: (id: string) => string }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className="entry" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Stock movement history</summary>
+    <AnimatedDisclosure className="entry" label="Stock movement history" onChange={setOpen}>
       {open && <MovementPage stationId={stationId} stationName={stationName} />}
-    </details>
+    </AnimatedDisclosure>
   );
 }

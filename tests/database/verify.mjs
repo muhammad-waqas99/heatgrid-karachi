@@ -9,7 +9,7 @@ const database = new PGlite();
 
 try {
   await database.exec(`
-    create role anon nologin;
+    create role service_role nologin; create role anon nologin;
     create role authenticated nologin;
     create schema auth;
     create table auth.users (id uuid primary key);
@@ -24,7 +24,7 @@ try {
     as $$ insert into realtime.test_broadcasts values ($1, $2, $3, $4) $$;
     create schema storage;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, metadata jsonb, unique(bucket_id, name));
+    create table storage.objects (created_at timestamptz default now(), id uuid primary key default gen_random_uuid(), bucket_id text, name text, metadata jsonb, unique(bucket_id, name));
     alter table storage.objects enable row level security;
     grant usage on schema storage to anon, authenticated;
     grant select, insert, delete on storage.objects to anon, authenticated;

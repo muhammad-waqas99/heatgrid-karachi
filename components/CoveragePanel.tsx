@@ -1,4 +1,5 @@
 "use client";
+import { AnimatedDisclosure } from "./Disclosure";
 
 import { useEffect, useState } from "react";
 import { stationTotals } from "@/lib/engine/stations";
@@ -149,8 +150,7 @@ export function CoveragePanel() {
         <li>Shortage · over 1 km or no confirmed station</li>
       </ul>
       {!!cells.length && <ZoneDepth cells={cells} />}
-      <details>
-        <summary>Coverage by zone</summary>
+      <AnimatedDisclosure label="Coverage by zone">
         <ul>
           {cells.map(({ zone, classification, nearestM }) => (
             <li key={zone.id}>
@@ -159,7 +159,7 @@ export function CoveragePanel() {
             </li>
           ))}
         </ul>
-      </details>
+      </AnimatedDisclosure>
       <h2>Candidate water stations</h2>
       <p>Each score ranks potential locations for field review. The input factors use demo data.</p>
       {!candidates.length && <p>No screened candidate</p>}

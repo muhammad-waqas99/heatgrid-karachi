@@ -1,4 +1,8 @@
 "use client";
+import { PhotoPicker, type Photo } from "./ReportPhotos";
+import { uploadReportEvidence } from "@/lib/evidence";
+import { notify } from "./Feedback";
+import { CustomPopover } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
 
 import { useRef, useState, type FormEvent } from "react";
@@ -20,6 +24,7 @@ export function ReportForm() {
   const [latitudeInput, setLatitudeInput] = useState("");
   const [longitudeInput, setLongitudeInput] = useState("");
   const [coordinatesEdited, setCoordinatesEdited] = useState(false);
+  const [pinError, pinMessage] = useState("");
   const [error, setError] = useState("");
   const [area, setArea] = useState("");
   const submitted = useRef(false);
@@ -27,11 +32,44 @@ export function ReportForm() {
   const actionId = useActionId();
   const mutation = useMutation();
 
+  const [photos, setPhotos] = useState<Photo[]>([]),
+    [checking, check] = useState(false),
+    [saving, busy] = useState(false),
+    [saved, save] = useState("");
+  async function attach(reportId: string) {
+    if (submitted.current || checking) return;
+    submitted.current = true;
+    busy(true);
+    try {
+      for (const p of photos) {
+        if (p.progress === 100) continue;
+        const patch = (progress: number, error?: string) =>
+          setPhotos((old) => old.map((x) => (x.id === p.id ? { ...x, progress, error } : x)));
+        patch(1);
+        const result = await uploadReportEvidence({ reportId, kind: "before" }, p.file, p.id, (n) =>
+          patch(n),
+        );
+        if (!result.ok) {
+          patch(0, result.error.message);
+          notify("Report saved. Retry the remaining photos.", "warning");
+          return;
+        }
+        patch(100);
+      }
+      if (photos.length) notify("Private evidence attached.", "success");
+      router.push("/reports/" + reportId);
+    } finally {
+      busy(false);
+      submitted.current = false;
+    }
+  }
   function pick(point: Point, linkedStationId?: string) {
+    if (saved || mutation.pending) return;
     if (!inKarachi(point)) {
       setError("Choose a public place within the supported Karachi area.");
       return;
     }
+    pinMessage("");
     setStationId(linkedStationId);
     setPin(point);
     setLatitudeInput(point[0].toFixed(6));
@@ -42,7 +80,8 @@ export function ReportForm() {
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (submitted.current || mutation.pending) return;
+    if (submitted.current || mutation.pending || checking) return;
+    if (saved) return attach(saved);
     const data = new FormData(e.currentTarget);
     const description = String(data.get("description")).trim();
     if (coordinatesEdited) return setError("Select Place pin to apply the edited coordinates.");
@@ -57,7 +96,8 @@ export function ReportForm() {
       const input = { category, severity, description, lat: pin[0], lng: pin[1], stationId };
       const id = actionId(input);
       if (await mutation.run(() => submitReport({ ...input, id }), live.refresh, "Report submitted.")) {
-        router.push("/reports/" + id);
+        save(id);
+        await attach(id);
       }
       return;
     }
@@ -65,6 +105,7 @@ export function ReportForm() {
     const now = new Date().toISOString();
     const report: Report = {
       id: crypto.randomUUID(),
+      previewPhotos: photos.map((p) => p.blob),
       name: String(data.get("category")),
       area: area.trim(),
       point: [Number(pin[0].toFixed(3)), Number(pin[1].toFixed(3))],
@@ -76,6 +117,7 @@ export function ReportForm() {
       updated: now,
     };
     setIssues((previous) => [report, ...previous]);
+    notify("Demo report saved for this preview.", "success");
     router.push("/reports/" + report.id);
   }
 
@@ -83,7 +125,7 @@ export function ReportForm() {
     <>
       <ScreenHeading section="Clean City" title="Report a waste issue" />
       <form onSubmit={submit} className="split report-form">
-        <section className="stack">
+        <section className="stack" inert={!!saved || mutation.pending}>
           <h2>
             <span className="phase">1</span>Mark a public place in Karachi
           </h2>
@@ -128,9 +170,16 @@ export function ReportForm() {
               ? `Private pin · ${pin[0].toFixed(6)}, ${pin[1].toFixed(6)}`
               : "Choose a location to continue"}
           </small>
-          <details>
-            <summary>Enter coordinates manually</summary>
-            <div className="row wrap">
+          <CustomPopover label="Enter coordinates manually">
+            <div
+              className="row wrap"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.querySelector("button")?.click();
+                }
+              }}
+            >
               <label className="field">
                 Latitude
                 <input
@@ -158,75 +207,123 @@ export function ReportForm() {
               <button
                 type="button"
                 className="plain"
-                onClick={() => pick([Number(latitudeInput), Number(longitudeInput)])}
+                onClick={(e) => {
+                  const point: Point = [Number(latitudeInput), Number(longitudeInput)];
+                  if (!inKarachi(point)) {
+                    pinMessage("Choose a public place within the supported Karachi area.");
+                    return;
+                  }
+                  pick(point);
+                  e.currentTarget.closest("dialog")?.close();
+                }}
               >
                 Place pin
               </button>
             </div>
-          </details>
+            {pinError && <small role="alert">{pinError}</small>}
+          </CustomPopover>
         </section>
         <section className="panel stack">
           <h2>
             <span className="phase">2</span>Describe the issue
           </h2>
-          {!live && (
+          <fieldset className="stack" disabled={!!saved || mutation.pending}>
+            {!live && (
+              <label className="field">
+                Public landmark
+                <input
+                  required
+                  maxLength={100}
+                  value={area}
+                  onChange={(e) => setArea(e.target.value)}
+                  placeholder="Park entrance or street corner"
+                />
+              </label>
+            )}
+            <div className="issue-fields">
+              <label className="field">
+                Category
+                <CustomSelect name="category">
+                  {categories.map((category) => (
+                    <option key={category}>{category}</option>
+                  ))}
+                </CustomSelect>
+              </label>
+              <label className="field">
+                Severity as you see it
+                <CustomSelect name="severity" defaultValue="Medium">
+                  <option>Low</option>
+                  <option>Medium</option>
+                  <option>High</option>
+                </CustomSelect>
+              </label>
+            </div>
             <label className="field">
-              Public landmark
-              <input
+              Description
+              <textarea
+                name="description"
+                maxLength={500}
                 required
-                maxLength={100}
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-                placeholder="Park entrance or street corner"
+                placeholder="What needs attention here?"
               />
             </label>
+            <small>
+              Up to 500 characters.{" "}
+              {live
+                ? "Include a public landmark in the description if useful."
+                : "Use fictional details in this preview."}
+            </small>
+            <label className="row">
+              <input
+                type="checkbox"
+                name="publicPlace"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+                required
+              />
+              I confirm this is a public place.
+            </label>
+          </fieldset>
+          <PhotoPicker
+            photos={photos}
+            set={setPhotos}
+            locked={saving || mutation.pending}
+            checking={checking}
+            onCheck={check}
+            preview={!live}
+          />
+          {saved && !saving && (
+            <div role="status">
+              Report saved. Retry photos or{" "}
+              <button type="button" className="text-link" onClick={() => router.push("/reports/" + saved)}>
+                open saved report
+              </button>
+              .
+            </div>
           )}
-          <div className="issue-fields">
-            <label className="field">
-              Category
-              <CustomSelect name="category">
-                {categories.map((category) => (
-                  <option key={category}>{category}</option>
-                ))}
-              </CustomSelect>
-            </label>
-            <label className="field">
-              Severity as you see it
-              <CustomSelect name="severity" defaultValue="Medium">
-                <option>Low</option>
-                <option>Medium</option>
-                <option>High</option>
-              </CustomSelect>
-            </label>
-          </div>
-          <label className="field">
-            Description
-            <textarea name="description" maxLength={500} required placeholder="What needs attention here?" />
-          </label>
-          <small>
-            Up to 500 characters.{" "}
-            {live
-              ? "Include a public landmark in the description if useful."
-              : "Use fictional details in this preview."}
-          </small>
-          <label className="row">
-            <input
-              type="checkbox"
-              name="publicPlace"
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-              required
-            />
-            I confirm this is a public place.
-          </label>
           {error && <p role="alert">{error}</p>}
           {mutation.message && (
             <p className="feedback error" role="alert">
               {mutation.message.text}
             </p>
           )}
-          <button className="btn" type="submit" aria-busy={mutation.pending} disabled={mutation.pending}>
-            {mutation.pending ? "Submitting…" : live ? "Submit report" : "Submit demo report"}
+          <button
+            className="btn"
+            type="submit"
+            aria-busy={mutation.pending || saving}
+            disabled={mutation.pending || saving || checking}
+          >
+            {saving
+              ? "Uploading photos…"
+              : saved
+                ? photos.some((p) => p.progress < 100)
+                  ? "Retry photos"
+                  : "Open report"
+                : mutation.pending
+                  ? "Submitting…"
+                  : live
+                    ? "Submit report"
+                    : "Submit demo report"}
           </button>
         </section>
       </form>

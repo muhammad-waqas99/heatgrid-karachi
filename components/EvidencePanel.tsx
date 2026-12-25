@@ -1,9 +1,10 @@
 "use client";
 
+import { Gallery } from "./ReportPhotos";
 import Image from "next/image";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { EvidenceQueries } from "@/lib/queries";
-import { getEvidenceUrl, getReportEvidence, uploadReportEvidence } from "@/lib/evidence";
+import { getReportEvidence, uploadReportEvidence } from "@/lib/evidence";
 import { DataNotice } from "./DataNotice";
 import { useMutation } from "./useMutation";
 
@@ -23,7 +24,6 @@ export function EvidencePanel({
 }) {
   const [photos, setPhotos] = useState<Evidence[]>();
   const [error, setError] = useState("");
-  const [link, setLink] = useState<{ id: string; url: string }>();
   const [preview, setPreview] = useState("");
   useEffect(
     () => () => {
@@ -32,7 +32,6 @@ export function EvidencePanel({
     [preview],
   );
   const upload = useMutation();
-  const open = useMutation();
 
   const refresh = useCallback(async () => {
     const result = await getReportEvidence(reportId);
@@ -47,13 +46,7 @@ export function EvidencePanel({
     return () => clearTimeout(timer);
   }, [refresh]);
 
-  useEffect(() => {
-    if (!link) return;
-    const timer = setTimeout(() => setLink(undefined), 59_000);
-    return () => clearTimeout(timer);
-  }, [link]);
-
-  const before = canUploadBefore && photos?.every(({ kind }) => kind !== "before");
+  const before = canUploadBefore && photos && photos.filter((p) => p.kind === "before").length < 3;
   const after =
     completedEventId &&
     photos?.every(({ kind, eventId }) => kind !== "after" || eventId !== completedEventId);
@@ -73,19 +66,6 @@ export function EvidencePanel({
     }
   }
 
-  async function view(id: string) {
-    setLink(undefined);
-    await open.run(
-      async () => {
-        const result = await getEvidenceUrl(id);
-        if (result.ok) setLink({ id, url: result.data.url });
-        return result;
-      },
-      async () => {},
-      "Private link ready.",
-    );
-  }
-
   return (
     <section className="entry stack">
       <h3>Private photo evidence</h3>
@@ -96,19 +76,7 @@ export function EvidencePanel({
         </DataNotice>
       )}
       {photos?.length === 0 && <p>No photos attached.</p>}
-      {photos?.map((photo) => (
-        <div key={photo.id} className="row wrap">
-          <button className="plain" disabled={open.pending} onClick={() => void view(photo.id)}>
-            Generate {photo.kind} photo link
-          </button>
-          {link?.id === photo.id && (
-            <a className="text-link" href={link.url} target="_blank" rel="noreferrer">
-              Open private photo
-            </a>
-          )}
-        </div>
-      ))}
-      {open.message?.error && <DataNotice error>{open.message.text}</DataNotice>}
+      {photos && <Gallery items={photos} />}
       {(before || after) && (
         <form className="stack" onSubmit={submit}>
           <label className="field">

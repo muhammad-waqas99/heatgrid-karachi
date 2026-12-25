@@ -134,15 +134,15 @@ try {
   for (const path of ["/showcase", "/showcase/index.html#overview"]) {
     await open(path);
     const f = page.frames().at(-1);
-    await f.waitForSelector("summary");
+    await f.waitForSelector(".app-launcher");
     assert(await f.evaluate(() => window.unexpectedShift < 0.1));
     assert(await page.evaluate(() => window.unexpectedShift < 0.1));
-    await f.click("summary");
+    await f.click(".app-launcher");
     await wait(260);
-    assert.equal(await f.locator("details a:visible").count(), 10);
+    assert.equal(await f.locator(".live-app-links a:visible").count(), 10);
     assert(
       await f.evaluate(() =>
-        [...document.querySelectorAll("details a")].every((a) => {
+        [...document.querySelectorAll(".live-app-links a")].every((a) => {
           const r = a.getBoundingClientRect();
           return r.top >= 0 && r.bottom <= innerHeight && a.target === "_top" && r.height >= 44;
         }),
@@ -152,7 +152,7 @@ try {
     await wait(350);
     assert(await f.locator("#involve").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     for (const index of [0, 9]) {
-      const item = f.locator("details a").nth(index);
+      const item = f.locator(".live-app-links a").nth(index);
       await item.focus();
       await item.scrollIntoViewIfNeeded();
       assert(
@@ -168,7 +168,7 @@ try {
     await f.getByText("Shehar ka naqsha").waitFor();
     if (path === "/showcase") await page.getByText(/Naqshay par wapas/).waitFor();
     await page.keyboard.press("Escape");
-    assert.equal(await f.evaluate(() => document.activeElement.tagName), "SUMMARY");
+    assert(await f.evaluate(() => document.activeElement.matches(".app-launcher")));
     await f.click("#lang");
     for (let i = 0; i < 5; i++) {
       await wait(750);
@@ -284,6 +284,94 @@ try {
     await page.locator('.place-strip [aria-pressed="true"] strong').textContent(),
   );
   console.log("Login, guest access, keyboard search, station selection and coverage passed");
+  {
+    const p = page,
+      go = open,
+      btn = (name) => p.getByRole("button", { name, exact: true }),
+      click = (name) => btn(name).first().click();
+    await p.setViewportSize({ width: 1440, height: 900 });
+
+    await go("/reports/new");
+    await p.locator(".demo-tag:visible").waitFor();
+    await click("Open citizen preview");
+    const geo = () =>
+      p
+        .locator(".report-form>section,.report-form .map-frame")
+        .evaluateAll((els) => els.map((e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]));
+    await wait(750);
+    const before = await geo();
+    await p.locator("textarea").fill("Fictional demo waste");
+    await click("Enter coordinates manually");
+    await wait(300);
+    assert.deepEqual(await geo(), before);
+    await p.getByLabel("Latitude").fill("24.861");
+    await p.getByLabel("Longitude").fill("67.035");
+    await click("Place pin");
+    await wait(400);
+    assert.deepEqual(await geo(), before);
+    console.log("stable", before);
+    await p.getByLabel("Public landmark").fill("Sample park");
+    await p.getByRole("checkbox").check();
+    const input = p.locator("input[type=file]").first();
+    await input.setInputFiles({ name: "bad.jpg", mimeType: "image/jpeg", buffer: Buffer.from("bad") });
+    await p.getByText(/Choose a readable/).waitFor();
+    let files = ["public/brand/karachi-emblem.png", "app/apple-icon.png"];
+    await input.setInputFiles(files);
+    await btn("Remove photo 2").waitFor();
+    await click("Remove photo 2");
+    await input.setInputFiles(files[1]);
+    await btn("Replace photo 2").waitFor();
+    await click("Submit demo report");
+    await btn("View Demo photo 1").waitFor();
+    await click("View Demo photo 1");
+    await click("Next photo");
+    await click("Zoom in");
+    await click("Close photos");
+    console.log("photo pass");
+    await p.locator('.primary-nav a[href="/my-activity"]').click();
+    await btn("View Demo photo 1").waitFor();
+    await wait(450);
+    const drawer = btn("Data table").first();
+    await drawer.scrollIntoViewIfNeeded();
+    const y = (await drawer.boundingBox()).y;
+    await drawer.click();
+    await wait(300);
+    assert.equal((await drawer.boundingBox()).y, y);
+    await p.keyboard.press("Escape");
+    console.log("table pass");
+    await go("/water-reminder");
+    await click("+250 ml");
+    await click("+100 ml");
+    await p.locator("[name=minutes]").fill("22");
+    await click("Save preferences");
+    await p.getByRole("switch").click();
+    await click("Water break reminder");
+    await p.getByText("22 minutes").first().waitFor();
+    await p.keyboard.press("Escape");
+    await p.reload();
+    await p.getByRole("meter").getByText("350 ml", { exact: true }).waitFor();
+    assert.equal(await p.getByRole("switch").getAttribute("aria-checked"), "true");
+    await click("Reset today’s intake");
+    await click("Confirm");
+    await p.getByText("0 ml", { exact: true }).first().waitFor();
+    console.log("water pass");
+    await go("/");
+    const strip = p.locator(".place-strip");
+    await strip.scrollIntoViewIfNeeded();
+    const pos = await strip.boundingBox();
+    await p.mouse.move(pos.x + pos.width * 0.75, pos.y + 25);
+    await p.mouse.down();
+    await p.mouse.move(pos.x + 30, pos.y + 25, { steps: 17 });
+    await p.mouse.up();
+    await wait(600);
+    assert((await strip.evaluate((e) => e.scrollLeft)) > 0);
+    assert.equal(await btn("Close details").count(), 0);
+    await strip.locator("button").first().focus();
+    await p.keyboard.press("ArrowRight");
+    await p.keyboard.press("Enter");
+    await btn("Close details").waitFor();
+    console.log("drag and keys pass");
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

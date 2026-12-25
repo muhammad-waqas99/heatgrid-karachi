@@ -19,7 +19,9 @@ test("route requests accept distinct Karachi pins and block cross-site and overs
     method: "POST", headers: { "Content-Type":"application/json", ...headers }, body: JSON.stringify(value),
   });
   assert.deepEqual(await readRouteRequest(request(body)), { ok: true, data: body });
-  for (const value of [{ ...body, to: body.from }, { ...body, from: [24.86, 67.03] }, { ...body, unused: "x".repeat(2200) }]) {
+  const via=[67.04,24.87];
+  assert.deepEqual((await readRouteRequest(request({...body,via}))).data.via,via);
+  for (const value of [{...body,via:body.from},{...body,via:[0,0]},{ ...body, to: body.from }, { ...body, from: [24.86, 67.03] }, { ...body, unused: "x".repeat(2200) }]) {
     assert.equal((await readRouteRequest(request(value))).error?.status, 400);
   }
   assert.equal((await readRouteRequest(request(body, { origin: "https://other.test" }))).error?.status, 403);
@@ -30,7 +32,7 @@ test("route adapter uses the fixed road endpoint and preserves fallback errors",
   const input = { from: [67.03, 24.86], to: [67.07, 24.91], mode: "road" };
   const getRoute = createRouteProvider(() => "test_key", async (url, init) => {
     assert.equal(url, "https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson");
-    assert.deepEqual(JSON.parse(init.body), { coordinates: [input.from, input.to], instructions: false });
+    assert.deepEqual(JSON.parse(init.body), { coordinates: [input.from, input.to], instructions: false, preference:"shortest" });
     return Response.json({ features: [
       { geometry: { type:"LineString", coordinates:[input.from, input.to] }, properties:{ summary:{ distance:4567, duration:543 } } },
     ] });
@@ -114,4 +116,35 @@ test("Saddar walking and driving samples keep street vertices and separate snapp
     assert.deepEqual(result.data?.geometry.coordinates, line);
   }
   assert.notDeepEqual(walk.route.geometry, road.route.geometry);
+});
+
+test("ordered A, water and B are sent together for shortest routing and measured against the direct trip", async()=>{
+ const {createRouteProvider}=await import("../lib/server/routing.ts");
+ const {saddarVia}=await import("../lib/fixtures/saddarVia.ts");
+ const {developmentSampleRoadTrip:road,developmentSampleTrip:walk}=await import("../lib/fixtures/development.ts");
+ const {compareDetour,rankDetours}=await import("../lib/engine/detours.ts");
+ const {getRouteProximity}=await import("../lib/engine/trip.ts");
+ const via=[67.029,24.862];
+ const comparisons=[];
+ for(const sample of [road,walk]){
+ const fixture=saddarVia[sample.request.mode];
+ const provider=createRouteProvider(()=>"fixture",async(_,init)=>{
+ const request=JSON.parse(init.body);
+ assert.deepEqual(request.coordinates,[sample.request.from,via,sample.request.to]);
+ assert.equal(request.preference,"shortest");
+ return Response.json({features:[{geometry:fixture.geometry,properties:{summary:{distance:fixture.distanceM,duration:fixture.durationS}}}]})
+ });
+ const result=await provider({...sample.request,via});
+ assert.equal(result.ok,true);
+ const line=result.data.geometry.coordinates;
+ assert.ok(line.length>10);
+ assert.ok(getRouteProximity({lng:via[0],lat:via[1]},line).offsetM<15);
+ assert.deepEqual(line.at(-1),sample.route.geometry.coordinates.at(-1));
+ const diff=compareDetour(sample.route,result.data);
+ comparisons.push(diff);
+ assert.equal(Math.round(diff.extraM),sample===road?270:0);
+ assert.equal(Math.round(diff.extraS*10),sample===road?355:0);
+ }
+ const tie={extraM:0,extraS:10};
+ assert.deepEqual(rankDetours([comparisons[0],tie,comparisons[1]]),[comparisons[1],tie,comparisons[0]]);
 });

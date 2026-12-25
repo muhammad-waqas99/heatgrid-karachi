@@ -1,5 +1,6 @@
 "use client";
 
+import { notify } from "./Feedback";
 import Link from "next/link";
 import { useState } from "react";
 import { usePreview } from "./demo/Preview";
@@ -7,23 +8,22 @@ import { CircleCheck, Clock3, LocateFixed, Sun, ChevronRight } from "lucide-reac
 import { inKarachi, type Point, status, type Station } from "./demo/fixtures";
 
 export function Locate({ onPoint }: { onPoint: (point: Point) => void }) {
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   function locate() {
-    setError("");
-    if (!window.isSecureContext || !navigator.geolocation) return setError("Location unavailable. Pick a point manually.");
+    if (!window.isSecureContext || !navigator.geolocation)
+      return notify("Location unavailable. Pick a point manually.", "error");
     setBusy(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setBusy(false);
         const point: Point = [coords.latitude, coords.longitude];
         if (!inKarachi(point))
-          return setError("Outside the Karachi demo area. Pick a point manually.");
+          return notify("Outside the Karachi demo area. Pick a point manually.", "warning");
         onPoint(point);
       },
       () => {
         setBusy(false);
-        setError("Location unavailable. Pick a point manually.");
+        notify("Location unavailable. Pick a point manually.", "error");
       },
       { timeout: 12000, maximumAge: 0, enableHighAccuracy: true },
     );
@@ -34,7 +34,6 @@ export function Locate({ onPoint }: { onPoint: (point: Point) => void }) {
         <LocateFixed size={17} />
         {busy ? "Locating…" : "Use my location"}
       </button>
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }
@@ -49,14 +48,10 @@ export function Weather() {
     return (
       <Link className="weather weather-unavailable" href="/safety">
         <Sun size={24} />
-        <span>
-          {live?.data.weather.status === "loading" ? "Loading weather…" : "Weather unavailable"}
-        </span>
+        <span>{live?.data.weather.status === "loading" ? "Loading weather…" : "Weather unavailable"}</span>
       </Link>
     );
-  const age = weather.modelTime
-    ? Math.floor((clock - Date.parse(weather.modelTime)) / 60000)
-    : null;
+  const age = weather.modelTime ? Math.floor((clock - Date.parse(weather.modelTime)) / 60000) : null;
   return (
     <Link className="weather" data-source={weather.source} href="/safety">
       <Sun size={32} strokeWidth={2.2} />

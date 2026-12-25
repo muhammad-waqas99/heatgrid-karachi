@@ -1,4 +1,5 @@
 "use client";
+import {CustomSelect} from "./CustomSelect";
 
 import { createCleanup, getCleanupRoster, manageCleanup, reviewReport } from "@/lib/city";
 import type { CleanupParticipant } from "@/lib/database.types";
@@ -140,24 +141,24 @@ export function Operator() {
             <>
               <label className="field">
                 Operating status
-                <select name="status" defaultValue={camp.state}>
+                <CustomSelect name="status" defaultValue={camp.state}>
                   {stationStatuses.map((status) => (
                     <option key={status} value={status}>
                       {titleCase(status)}
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </label>
               {(["water", "shade", "cooling", "ors", "aid"] as const).map((resource) => {
                 const value = camp.record?.[resource];
                 return (
                   <label className="field" key={resource}>
                     {resource === "ors" ? "ORS" : resource === "aid" ? "First aid" : titleCase(resource)}
-                    <select name={resource} defaultValue={value == null ? "unknown" : value ? "yes" : "no"}>
+                    <CustomSelect name={resource} defaultValue={value == null ? "unknown" : value ? "yes" : "no"}>
                       <option value="unknown">Unknown</option>
                       <option value="yes">Available</option>
                       <option value="no">Unavailable</option>
-                    </select>
+                    </CustomSelect>
                   </label>
                 );
               })}
@@ -576,27 +577,27 @@ export function Admin() {
           <SearchBox label="Search reports" value={term} onChange={setTerm} />
           <label className="field status-filter">
             Review status
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <CustomSelect value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="">All statuses</option>
               {[...new Set(issues.map((i) => i.status))].map((v) => (
                 <option key={v}>{v}</option>
               ))}
-            </select>
+            </CustomSelect>
           </label>
           <label className="field">
             Created
-            <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <CustomSelect value={days} onChange={(e) => setDays(Number(e.target.value))}>
               <option value={0}>All dates</option>
               <option value={7}>Last 7 days</option>
               <option value={30}>Last 30 days</option>
-            </select>
+            </CustomSelect>
           </label>
           <label className="field">
             Sort
-            <select value={order} onChange={(e) => setOrder(e.target.value)}>
+            <CustomSelect value={order} onChange={(e) => setOrder(e.target.value)}>
               <option>Newest</option>
               <option>Oldest</option>
-            </select>
+            </CustomSelect>
           </label>
           <button
             className="plain"
@@ -768,31 +769,31 @@ export function Admin() {
                 />
                 <label className="field">
                   Area
-                  <select value={area} onChange={(e) => setArea(e.target.value)}>
+                  <CustomSelect value={area} onChange={(e) => setArea(e.target.value)}>
                     <option value="">All areas</option>
                     {[...new Set(camps.map((c) => c.area))].sort().map((a) => (
                       <option key={a}>{a}</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </label>
                 <label className="field">
                   Status
-                  <select value={state} onChange={(e) => setState(e.target.value)}>
+                  <CustomSelect value={state} onChange={(e) => setState(e.target.value)}>
                     <option value="">All statuses</option>
                     {stationStatuses.map((a) => (
                       <option value={a} key={a}>
                         {titleCase(a)}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </label>
                 <label className="field">
                   Order
-                  <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                  <CustomSelect value={sort} onChange={(e) => setSort(e.target.value)}>
                     <option>Default</option>
                     <option>Name</option>
                     <option>Newest check</option>
-                  </select>
+                  </CustomSelect>
                 </label>
                 <button
                   className="plain"

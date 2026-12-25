@@ -1,4 +1,5 @@
 "use client";
+import {CustomSelect} from "./CustomSelect";
 
 import { setParticipation } from "@/lib/city";
 import { getCleanupRelief } from "@/lib/engine/cleanupRelief";
@@ -486,12 +487,12 @@ export function Activity() {
         <SearchBox label="Search my reports" value={search} onChange={setSearch} />
         <label className="field status-filter">
           Report status
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <CustomSelect value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="">All statuses</option>
             {[...new Set(own.map((i) => i.status))].map((v) => (
               <option key={v}>{v}</option>
             ))}
-          </select>
+          </CustomSelect>
         </label>
         <button
           className="plain"

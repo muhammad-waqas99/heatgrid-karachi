@@ -189,10 +189,12 @@ export function HoldExit({ action, label }: { action: () => Promise<void | boole
   );
 }
 export function OriginMenu({
+  visible = true,
   anchor,
   children,
   id,
 }: {
+  visible?: boolean;
   anchor: RefObject<HTMLElement | null>;
   children: ReactNode;
   id: string;
@@ -201,6 +203,13 @@ export function OriginMenu({
   useLayoutEffect(() => {
     const box = panel.current!,
       trigger = anchor.current!;
+    if (!visible) {
+      if (box.hidePopover && box.matches(":popover-open")) box.hidePopover();
+      return;
+    }
+    if (box.showPopover) {
+      if (!box.matches(":popover-open")) box.showPopover();
+    } else box.removeAttribute("popover");
     function place() {
       const r = trigger.getBoundingClientRect(),
         v = window.visualViewport,
@@ -208,11 +217,18 @@ export function OriginMenu({
         left = v?.offsetLeft ?? 0,
         right = left + (v?.width ?? innerWidth),
         bottom = top + (v?.height ?? innerHeight),
-        flip = r.top - top > bottom - r.bottom;
+        flip = id !== "place-suggestions" && r.top - top > bottom - r.bottom;
+      if (id === "place-suggestions") box.style.width = r.width + "px";
+      if (box.querySelector(".select-options"))
+        box.style.width = Math.min(right - left - 16, Math.max(230, r.width)) + "px";
       box.style.maxHeight = Math.max(48, (flip ? r.top - top : bottom - r.bottom) - 18) + "px";
       const x = Math.max(left + 8, Math.min(r.right - box.offsetWidth, right - box.offsetWidth - 8));
       box.style.left = x + "px";
-      box.style.top = (flip ? r.top - box.offsetHeight - 6 : r.bottom + 6) + "px";
+      box.style.top =
+        Math.max(
+          top + 6,
+          Math.min(bottom - box.offsetHeight - 6, flip ? r.top - box.offsetHeight - 6 : r.bottom + 6),
+        ) + "px";
       box.style.transformOrigin =
         Math.max(0, Math.min(box.offsetWidth, r.left + r.width / 2 - x)) + "px " + (flip ? "bottom" : "top");
     }
@@ -229,9 +245,9 @@ export function OriginMenu({
       window.visualViewport?.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [anchor]);
+  }, [anchor, id, visible]);
   return (
-    <div className="origin-panel" ref={panel} id={id}>
+    <div popover="manual" className="origin-panel" data-visible={visible} ref={panel} id={id}>
       {children}
     </div>
   );
@@ -255,7 +271,26 @@ export function RevealSearch({
   useLayoutEffect(() => {
     if (open) field.current?.focus({ preventScroll: true });
   }, [open]);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const el = wrap.current!;
+    const timer = setTimeout(() => setExpanded(true), motion() ? 270 : 0);
+    function outside(e: Event) {
+      if (!el.contains(e.target as Node)) {
+        setExpanded(false);
+        setOpen(false);
+        setSuggest(false);
+      }
+    }
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", outside, true);
+    };
+  }, [open]);
   function close() {
+    setExpanded(false);
     setOpen(false);
     setSuggest(false);
     trigger.current?.focus();
@@ -265,8 +300,12 @@ export function RevealSearch({
       className="reveal-search"
       ref={wrap}
       data-open={open}
+      onTransitionEnd={(e) => {
+        if (open && e.target === e.currentTarget && e.propertyName === "width") setExpanded(true);
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
+          setExpanded(false);
           setSuggest(false);
           setOpen(false);
         }
@@ -275,14 +314,12 @@ export function RevealSearch({
         if (e.key === "Escape") {
           e.stopPropagation();
           e.preventDefault();
-          if (value) {
-            change("");
-            field.current?.focus();
-          } else close();
+          change("");
+          close();
         }
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           const options = Array.from(
-            wrap.current!.querySelectorAll<HTMLButtonElement>(".origin-panel button"),
+            wrap.current!.querySelectorAll<HTMLButtonElement>(".origin-panel[data-visible=true] button"),
           );
           if (!options.length) return;
           e.preventDefault();
@@ -297,6 +334,7 @@ export function RevealSearch({
         type="button"
         ref={trigger}
         aria-label="Search stations"
+        aria-controls="place-suggestions"
         aria-expanded={open}
         onClick={() => {
           if (open) close();
@@ -340,26 +378,24 @@ export function RevealSearch({
           <X size={16} />
         </button>
       )}
-      {open && suggest && (
-        <OriginMenu anchor={wrap} id="place-suggestions">
-          <small role="status">{results.length} matching places</small>
-          {results.slice(0, 5).map((item) => (
-            <button
-              key={item.id}
-              onClick={() => {
-                setSuggest(false);
-                select(item.id);
-              }}
-            >
-              <MapPin size={15} />
-              <span>
-                {item.name}
-                <small>{item.area}</small>
-              </span>
-            </button>
-          ))}
-        </OriginMenu>
-      )}
+      <OriginMenu visible={open && expanded && suggest} anchor={wrap} id="place-suggestions">
+        <small role="status">{results.length} matching places</small>
+        {results.slice(0, 5).map((item) => (
+          <button
+            key={item.id}
+            onClick={() => {
+              setSuggest(false);
+              select(item.id);
+            }}
+          >
+            <MapPin size={15} />
+            <span>
+              {item.name}
+              <small>{item.area}</small>
+            </span>
+          </button>
+        ))}
+      </OriginMenu>
     </div>
   );
 }
@@ -491,17 +527,4 @@ export function Choice({
       )}
     </div>
   );
-}
-export function Toast({ children }: { children: ReactNode }) {
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    const id = setTimeout(() => setVisible(false), 2500);
-    return () => clearTimeout(id);
-  }, []);
-  return visible ? (
-    <div className="hg-toast" role="status">
-      <Check size={18} />
-      {children}
-    </div>
-  ) : null;
 }

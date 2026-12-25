@@ -37,14 +37,18 @@ const visibleFocus = () =>
 try {
   await open("/trip");
   assert.equal(await page.locator(".demo-tag:visible").count(), 1, "Preview required");
-  const landmark = page.locator("select").first();
-  await landmark.selectOption({ label: "Tariq Road Camp" });
+  const landmark = button("Start landmark");
+  async function pickLandmark(name, field = "Start") {
+    await button(field + " landmark").click();
+    await page.getByRole("option").filter({ hasText: name }).click();
+  }
+  await pickLandmark("Tariq Road Camp");
   await button("Find nearby water").click();
   const closed = page.locator(".station-option").filter({ hasText: "Tariq Road Camp" });
   assert.match(await closed.innerText(), /Closed/);
   assert.equal(await closed.locator("button").count(), 0);
-  await button(/^Start/).click();
-  await landmark.selectOption({ label: "Saddar Relief Camp" });
+
+  await pickLandmark("Saddar Relief Camp");
   await button("Find nearby water").click();
   assert(await button(/Use as destination .*Saddar Relief Camp/).isDisabled());
   assert.match(
@@ -60,7 +64,7 @@ try {
       new Set(labels).size === labels.length,
   );
   assert.doesNotMatch(await page.locator("main").innerText(), /No routing key/i);
-  assert.equal(await landmark.evaluate((el) => getComputedStyle(el).borderTopColor), "rgb(104, 121, 145)");
+  assert.equal(await landmark.evaluate((el) => getComputedStyle(el).borderTopStyle), "solid");
   for (const mode of ["Walk", "Road"]) {
     await button(mode).click();
     const rider = page.locator("input[type=checkbox]");
@@ -75,6 +79,13 @@ try {
     await wait(350);
     assert.equal(await line.getAttribute("d"), route);
     if (mode === "Road") assert(await rider.isChecked());
+    const b = await button("Destination landmark").innerText();
+    await button("Select This Station").click();
+    await page.locator(".water-waypoint").waitFor();
+    assert.equal(await button("Destination landmark").innerText(), b);
+    await button("Remove stop").click();
+    assert.equal(await page.locator(".water-waypoint").count(), 0);
+    if (mode === "Road") assert.notEqual(await line.getAttribute("d"), route);
   }
   console.log("HG-01/04/05/07/14/15 trip guards, route and labels passed");
   await open("/");
@@ -218,12 +229,13 @@ try {
   await page.getByText("No reports to review.").waitFor();
   assert.equal(await page.locator(".analytics .plot p").count(), 3);
   await open("/trip");
-  await landmark.selectOption({ label: "Saddar Relief Camp" });
-  await landmark.selectOption({ label: "Mazar Gate Camp" });
+  await pickLandmark("Saddar Relief Camp");
+  await pickLandmark("Mazar Gate Camp", "Destination");
+  assert.equal(await page.locator(".station-option").count(), 0);
   await button("Swap locations").click();
   assert.match(await page.locator(".point-choice").first().innerText(), /Mazar Gate/);
-  await button(/^Start/).click();
-  await landmark.selectOption({ label: "Tariq Road Camp" });
+
+  await pickLandmark("Tariq Road Camp");
   await button("Swap locations").click();
   assert.match(await page.locator(".point-choice").first().innerText(), /Tariq Road/);
   await open("/cleanups");
@@ -242,6 +254,7 @@ try {
   await page.waitForURL(url.origin + "/");
   await button("Search stations").click();
   await page.keyboard.type("Saddar");
+  await page.locator("#place-suggestions").waitFor();
   await count(2);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");

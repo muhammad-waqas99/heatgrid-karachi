@@ -12,14 +12,14 @@ import { LiveProvider } from "./LiveProvider";
 import { Caption, WorkspaceNotice } from "./DataNotice";
 import { liveMode, PreviewProvider, usePreview } from "./demo/Preview";
 import { PrimaryNavigation } from "./PrimaryNavigation";
-import { ReminderProvider } from "./Reminder";
+import { ReminderMenu, ReminderProvider } from "./Reminder";
 
-import { Toast, HoldExit, Splash, OriginMenu } from "./OverviewControls";
+import { ToastStack, notify } from "./Feedback";
+import { HoldExit, Splash, OriginMenu } from "./OverviewControls";
 function Profile({ home }: { home: boolean }) {
   const { workspace, live, setWorkspace } = usePreview();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [exits, setExits] = useState(0);
   const [error, setError] = useState("");
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -35,7 +35,7 @@ function Profile({ home }: { home: boolean }) {
       }
     } else setWorkspace(undefined);
     setOpen(false);
-    if (home) setExits((n) => n + 1);
+    if (home) notify(live ? "Signed out" : "Preview closed", "success");
     router.replace("/");
   }
   function toggle(event: React.MouseEvent<HTMLButtonElement>) {
@@ -118,7 +118,6 @@ function Profile({ home }: { home: boolean }) {
           Sign in
         </Link>
       )}
-      {home && exits > 0 && <Toast key={exits}>{live ? "Signed out" : "Preview closed"}</Toast>}
       {error && (
         <p className="account-popover feedback error" role="alert">
           {error}
@@ -138,6 +137,7 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
   return (
     <Provider startedAt={startedAt}>
       <ReminderProvider>
+        <ToastStack />
         {pathname === "/login" ? (
           children
         ) : (
@@ -172,6 +172,7 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
                   Demo preview
                 </span>
               )}
+              <ReminderMenu />
               <Profile home={home} />
             </div>
             <main ref={main} id="main-content" tabIndex={-1} className={home ? "home" : "page"}>

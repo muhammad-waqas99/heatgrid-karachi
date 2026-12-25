@@ -1,4 +1,5 @@
 "use client";
+import {CustomSelect} from "./CustomSelect";
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -101,7 +102,7 @@ export function ReportForm() {
           <Locate onPoint={pick} />
           <label className="field">
             Choose a nearby landmark
-            <select
+            <CustomSelect
               defaultValue=""
               onChange={(e) => {
                 const camp = camps.find((item) => item.id === e.target.value);
@@ -118,7 +119,7 @@ export function ReportForm() {
                   {item.name}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
           </label>
           <small className="pin-readout" role="status">
             {pin
@@ -180,19 +181,19 @@ export function ReportForm() {
           )}
           <label className="field">
             Category
-            <select name="category">
+            <CustomSelect name="category">
               {categories.map((category) => (
                 <option key={category}>{category}</option>
               ))}
-            </select>
+            </CustomSelect>
           </label>
           <label className="field">
             Severity as you see it
-            <select name="severity" defaultValue="Medium">
+            <CustomSelect name="severity" defaultValue="Medium">
               <option>Low</option>
               <option>Medium</option>
               <option>High</option>
-            </select>
+            </CustomSelect>
           </label>
           <label className="field">
             Description

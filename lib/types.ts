@@ -142,6 +142,7 @@ export interface WeatherSnapshot {
 export type RouteMode = "walk" | "road";
 
 export interface RouteRequest {
+  via?: LngLat;
   from: LngLat;
   to: LngLat;
   mode: RouteMode;

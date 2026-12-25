@@ -1,4 +1,5 @@
 "use client";
+import {CustomSelect} from "./CustomSelect";
 
 import { useState, type FormEvent } from "react";
 import type { Inventory } from "@/lib/database.types";
@@ -33,20 +34,20 @@ export function InventorySetup({ inventory, refresh }: { inventory: readonly Inv
     <details className="entry">
       <summary>Configure station inventory</summary>
       <form className="stack mt-4" onSubmit={save}>
-        <label className="field">Supply station<select required value={stationId} onChange={(event) => {
+        <label className="field">Supply station<CustomSelect required value={stationId} onChange={(event) => {
           setStationId(event.target.value);
           mutation.clear();
         }}>
           <option value="">Choose a station</option>
           {camps.map((station) => <option key={station.id} value={station.id}>{station.name}</option>)}
-        </select></label>
-        <label className="field">Supply item<select value={item} onChange={(event) => {
+        </CustomSelect></label>
+        <label className="field">Supply item<CustomSelect value={item} onChange={(event) => {
           setItem(event.target.value === "ors_sachet" ? "ors_sachet" : "water_l");
           mutation.clear();
         }}>
           <option value="water_l">Water · litres</option>
           <option value="ors_sachet">ORS · sachets</option>
-        </select></label>
+        </CustomSelect></label>
         {stationId && <fieldset className="stack" key={stationId + item + existing?.updatedAt}>
           {!existing && <label className="field">Starting quantity<input type="number" name="initial" min="0" max="2147483647" required /></label>}
           {existing && <p>Current balance {existing.qty}. Use the usage and restock workflows to change the balance.</p>}

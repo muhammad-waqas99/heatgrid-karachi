@@ -21,6 +21,8 @@ export interface MapProps {
   pins?: Point[];
   pinLabels?: string[];
   route?: Point[];
+  stop?:Point;
+  journey?:boolean;
   onSelect?: (id: string) => void;
   onPin?: (point: Point) => void;
   onPinMove?: (index: number, point: Point) => void;

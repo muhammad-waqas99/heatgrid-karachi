@@ -1,4 +1,5 @@
 "use client";
+import {CustomSelect} from "./CustomSelect";
 
 import { useCallback, type FormEvent } from "react";
 import type { PublicStation } from "@/lib/types";
@@ -110,10 +111,10 @@ export function OperatorAssignments() {
       {data?.map((operator) => (
         <form className="entry stack" key={operator.user_id} onSubmit={(event) => void save(event, operator.user_id)}>
           <label className="field">Station for operator {operator.user_id}
-            <select name="station" required defaultValue={operator.station_id ?? ""} disabled={!live?.data.relief.data}>
+            <CustomSelect name="station" required defaultValue={operator.station_id ?? ""} disabled={!live?.data.relief.data}>
               <option value="">Select station</option>
               {camps.map((station) => <option value={station.id} key={station.id}>{station.name}</option>)}
-            </select>
+            </CustomSelect>
           </label>
           <button className="btn outline" disabled={mutation.pending || !live?.data.relief.data}>Save assignment</button>
         </form>
@@ -148,13 +149,13 @@ function PartnerForm({ partner, refresh }: { partner?: ReliefPartner; refresh: (
       <summary>{partner ? partner.name + (partner.active ? "" : " · Inactive") : "Add partner organization"}</summary>
       <form className="stack mt-4" onSubmit={submit}>
         <label className="field">Organization name<input name="name" defaultValue={partner?.name} required minLength={2} maxLength={100} /></label>
-        <label className="field">Organization type<select name="category" defaultValue={partner?.category}>
+        <label className="field">Organization type<CustomSelect name="category" defaultValue={partner?.category}>
           {categories.map((category) => <option key={category} value={category}>{category}</option>)}
-        </select></label>
-        <label className="field">Associated station<select name="station" defaultValue={partner?.stationId ?? ""}>
+        </CustomSelect></label>
+        <label className="field">Associated station<CustomSelect name="station" defaultValue={partner?.stationId ?? ""}>
           <option value="">Unassigned</option>
           {camps.map((station) => <option value={station.id} key={station.id}>{station.name}</option>)}
-        </select></label>
+        </CustomSelect></label>
         <label className="row"><input type="checkbox" name="active" defaultChecked={partner?.active ?? true} /> Active partner</label>
         <button className="btn outline" disabled={mutation.pending}>Save partner</button>
         {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}

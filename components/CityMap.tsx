@@ -1,4 +1,5 @@
 "use client";
+import { CustomSelect } from "./CustomSelect";
 
 import { Resources } from "./Charts";
 import { waterStatus, stationTotals } from "@/lib/engine/stations";
@@ -423,7 +424,7 @@ export function CityMap() {
               <summary>Waste filters</summary>
               <label>
                 Status
-                <select
+                <CustomSelect
                   value={wasteStatus}
                   onChange={(e) => {
                     setWasteStatus(e.target.value);
@@ -432,11 +433,11 @@ export function CityMap() {
                 >
                   <option>Active</option>
                   <option>Resolved</option>
-                </select>
+                </CustomSelect>
               </label>
               <label>
                 Category
-                <select
+                <CustomSelect
                   value={wasteCategory}
                   onChange={(e) => {
                     setWasteCategory(e.target.value);
@@ -447,11 +448,11 @@ export function CityMap() {
                   {categories.map((category) => (
                     <option key={category}>{category}</option>
                   ))}
-                </select>
+                </CustomSelect>
               </label>
               <label>
                 Severity
-                <select
+                <CustomSelect
                   value={wasteSeverity}
                   onChange={(e) => {
                     setWasteSeverity(e.target.value);
@@ -462,7 +463,7 @@ export function CityMap() {
                   <option>Low</option>
                   <option>Medium</option>
                   <option>High</option>
-                </select>
+                </CustomSelect>
               </label>
             </details>
           )}
@@ -696,22 +697,24 @@ export function CityMap() {
           <h2 tabIndex={-1} aria-live="polite">
             <Count value={results.length} /> nearby {results.length === 1 ? "place" : "places"}
           </h2>
-          <Choice
-            id="place-status"
-            label="Status"
-            value={condition || "All places"}
-            options={Array.from(
-              new Set(["All places", ...camps.map(status), ...(condition ? [condition] : [])]),
-            )}
-            update={(v) => setCondition(v === "All places" ? "" : v)}
-          />
-          <Choice
-            id="place-sort"
-            label="Sort by"
-            value={sort}
-            options={["Recommended", "Name", "Distance"]}
-            update={setSort}
-          />
+          <div className="directory-tools">
+            <Choice
+              id="place-status"
+              label="Status"
+              value={condition || "All places"}
+              options={Array.from(
+                new Set(["All places", ...camps.map(status), ...(condition ? [condition] : [])]),
+              )}
+              update={(v) => setCondition(v === "All places" ? "" : v)}
+            />
+            <Choice
+              id="place-sort"
+              label="Sort by"
+              value={sort}
+              options={["Recommended", "Name", "Distance"]}
+              update={setSort}
+            />
+          </div>
           <small>Straight-line from {origin ? "your pin" : "PECHS"} · Fresh checks under 30 min</small>
         </div>
         {live && !results.length && live.data.relief.status === "loading" && (

@@ -1,422 +1,658 @@
 "use client";
-
-import { ArrowDownUp } from "lucide-react";
+import {
+  ArrowDownUp,
+  Footprints,
+  Car,
+  MapPin,
+  Droplet,
+  Scan,
+  Route,
+  Clock3,
+  Star,
+  Navigation,
+  Check,
+  X,
+  Bike,
+} from "lucide-react";
 import { SearchBox } from "./Controls";
-import { rankWater, waterStatus } from "@/lib/engine/stations";
-import { Glide } from "./Motion";
-import { useMemo, useRef, useState } from "react";
+import { SearchableCombobox } from "./CustomSelect";
+import { waterStatus } from "@/lib/engine/stations";
+import { Glide, useEntrance } from "./Motion";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { getTripRoute } from "@/lib/routing";
-import type { RouteResponse } from "@/lib/types";
+import type { RouteResponse, LngLat } from "@/lib/types";
 import { usePreview } from "./demo/Preview";
-import { checkLabel, distance, inKarachi, metres, type Point } from "./demo/fixtures";
+import { checkLabel, distance, inKarachi, metres, type Point, type Station } from "./demo/fixtures";
 import { Locate, Weather } from "./Shared";
 import { MapLoader } from "./MapLoader";
-import { ScreenHeading } from "./ScreenHeading";
-import { ReminderControls } from "./Reminder";
-
 import { developmentSampleRoadTrip, developmentSampleTrip } from "@/lib/fixtures/development";
+import { saddarVia } from "@/lib/fixtures/saddarVia";
 import { getRouteProximity } from "@/lib/engine/trip";
+import { compareDetour, rankDetours } from "@/lib/engine/detours";
+import { Tap, Handoff, Tally } from "./OverviewControls";
+import { notify } from "./Feedback";
+
+type Field = "Start" | "Destination";
+type Detour = { id: string; point: Point; route: RouteResponse; extraM: number; extraS: number };
+type Plan = { base?: RouteResponse; detours: Detour[]; warning?: string };
+const xy = ([lat, lng]: Point): LngLat => [lng, lat];
+const ll = ([lng, lat]: LngLat): Point => [lat, lng];
+const duration = (seconds: number) =>
+  seconds < 60 ? Math.round(seconds) + " sec" : Math.round(seconds / 60) + " min";
+const delta = (n: number, format: (x: number) => string) => (n < 0 ? "−" : "+") + format(Math.abs(n));
+const eligible = (c: Station) => waterStatus(c) === "Available";
+const flow = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
+function same(p: Point, q?: Point) {
+  return !!q && distance(p, q) < 1;
+}
+function viaOffset(c: Station, route: RouteResponse) {
+  return (
+    getRouteProximity({ lat: c.point[0], lng: c.point[1] }, route.geometry.coordinates)?.offsetM ?? Infinity
+  );
+}
 
 export function TripPlanner({ routingConfigured }: { routingConfigured: boolean }) {
-  const { destination, camps, weather } = usePreview();
-  const [from, setFrom] = useState<Point>();
-  const [endpoint, setTo] = useState(destination?.point);
-  const [stationId, setStationId] = useState(destination?.id);
-  const [search, setSearch] = useState("");
-  const [fit, setFit] = useState(0);
-  const selectedStation = camps.find((c) => c.id === stationId);
-  const invalid =
-    stationId &&
-    (!selectedStation ||
-      waterStatus(selectedStation) !== "Available" ||
-      !endpoint ||
-      distance(endpoint, selectedStation.point) >= 1);
-  const to = invalid ? undefined : endpoint;
-  const [target, setTarget] = useState("Start");
-  const [mode, setMode] = useState("Walk");
-  const sample = mode === "Road" ? developmentSampleRoadTrip : developmentSampleTrip;
-  const errorRef = useRef<HTMLParagraphElement>(null);
-  const [rider, setRider] = useState(false);
-  const [geometry, setRoute] = useState<RouteResponse>();
-  const [loading, setLoading] = useState(false);
-  const routeRequest = useRef(0);
-  const route = invalid ? undefined : geometry;
-  const example = route?.source === "demo";
-  const line = useMemo(() => route?.geometry.coordinates.map(([lng, lat]): Point => [lat, lng]), [route]);
-  const [error, setError] = useState("");
-  const [nearbyPoint, setNearbyPoint] = useState<Point>();
-  const [selectedPoint, setSelectedPoint] = useState<Point>();
-  const nearbyPanel = useRef<HTMLDivElement>(null);
-  const waterStations = camps.filter((camp) => camp.water === true);
-  const anchor = nearbyPoint ?? from ?? to;
-  const options = camps.filter((c) =>
-    (c.name + " " + c.area).toLowerCase().includes(search.trim().toLowerCase()),
+  const { destination, camps, weather, live } = usePreview();
+  const [from, setFrom] = useState<Point>(),
+    [endpoint, setTo] = useState(destination?.point),
+    [stationId, setStationId] = useState(destination?.id);
+  const [target, setTarget] = useState<Field>("Start"),
+    [mode, setMode] = useState<"walk" | "road">("walk"),
+    [rider, setRider] = useState(false);
+  const [search, setSearch] = useState(""),
+    [plan, setPlan] = useState<Plan>(),
+    [busy, setBusy] = useState(false),
+    [done, setDone] = useState(false);
+  const [fit, setFit] = useState(0),
+    [chosen, setChosen] = useState(""),
+    [preview, setPreview] = useState(true),
+    [turn, setTurn] = useState(0);
+  const [selecting, setSelecting] = useState("");
+  const request = useRef(0),
+    results = useRef<HTMLElement>(null),
+    map = useRef<HTMLDivElement>(null);
+  const dest = camps.find((c) => c.id === stationId),
+    invalid = stationId && (!dest || !eligible(dest) || !same(dest.point, endpoint));
+  const to = invalid ? undefined : endpoint,
+    anchor = from ?? to,
+    base = invalid ? undefined : plan?.base;
+  const sample = mode === "road" ? developmentSampleRoadTrip : developmentSampleTrip;
+  const choices = camps.map((c) => ({ value: c.id, label: c.name, area: c.area }));
+  const trips = (base ? (plan?.detours ?? []) : []).flatMap((d) => {
+    const camp = camps.find((c) => c.id === d.id);
+    return camp && eligible(camp) && same(camp.point, d.point) ? [{ ...d, camp }] : [];
+  });
+  const active = trips.find((t) => t.id === chosen) ?? (preview ? trips[0] : undefined);
+  const route = plan?.detours.find((d) => d.id === active?.id)?.route ?? base;
+  const line = useMemo(() => route?.geometry.coordinates.map(ll), [route]);
+  const pins = [from, to].filter((p): p is Point => !!p);
+  const all =
+    anchor && plan && !invalid
+      ? camps
+          .map((c) => ({ camp: c, meters: distance(anchor, c.point) }))
+          .sort((a, b) => Number(eligible(b.camp)) - Number(eligible(a.camp)) || a.meters - b.meters)
+      : [];
+  const rows = all.filter(({ camp: c }) =>
+    (c.name + " " + c.area).toLowerCase().includes(search.toLowerCase().trim()),
   );
-  const { confirmed, other } = rankWater(
-    options.map((camp) => ({ camp, distanceM: anchor ? distance(anchor, camp.point) : undefined })),
+  const available = all.filter((x) => eligible(x.camp));
+  const ready = !!plan && !invalid;
+  useEntrance(results, ready ? pins.join() + mode : "empty", ".station-option,.stop-card");
+  useEffect(
+    () => () => {
+      request.current++;
+    },
+    [],
   );
-  const nearby = [...confirmed, ...other];
-  const routeCandidates = camps
-    .flatMap((camp) => {
-      const proximity =
-        route && getRouteProximity({ lat: camp.point[0], lng: camp.point[1] }, route.geometry.coordinates);
-      return proximity && proximity.offsetM <= 300 ? [{ camp, ...proximity }] : [];
-    })
-    .sort((a, b) => a.distanceAlongM - b.distanceAlongM || a.offsetM - b.offsetM);
-  const stops = routeCandidates.filter(({ camp }) => waterStatus(camp) === "Available").slice(0, 3);
-  const additional = routeCandidates.filter(({ camp }) => !stops.some((stop) => stop.camp.id === camp.id));
-  const pins = [from, to].filter((point): point is Point => !!point);
-
-  function clearRoute() {
-    routeRequest.current += 1;
-    setLoading(false);
-    setRoute(undefined);
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(false), 1500);
+    return () => clearTimeout(timer);
+  }, [done]);
+  function reset() {
+    request.current++;
+    setSelecting("");
+    setPlan(undefined);
+    setBusy(false);
+    setSearch("");
+    setChosen("");
+    setPreview(true);
+    setDone(false);
   }
-
-  async function plan(start = from, end = to) {
-    if (!start || !end) return;
-    const request = ++routeRequest.current;
-    setError("");
-    setRoute(undefined);
-    setLoading(true);
-    const result = await getTripRoute({
-      from: [start[1], start[0]],
-      to: [end[1], end[0]],
-      mode: mode === "Road" ? "road" : "walk",
-    });
-    if (request !== routeRequest.current) return;
-    setLoading(false);
-    if (result.ok) setRoute(result.data);
-    else setError(result.error.message);
-  }
-
-  function rejectPoint(message: string) {
-    setError(message);
-    requestAnimationFrame(() => errorRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" }));
-  }
-  function pick(point: Point, field = target, edit = false) {
-    if (!inKarachi(point)) return rejectPoint("Choose a point in the Karachi demo area.");
-    const match = camps.find((c) => distance(c.point, point) < 1);
-    if (field === "Destination" && match && waterStatus(match) !== "Available")
-      return rejectPoint(match.name + " · " + waterStatus(match) + ". Choose another water stop.");
-    const other = example && !edit ? undefined : field === "Start" ? to : from;
-    if (other && distance(other, point) < 1) return rejectPoint("Choose two different points.");
-    if (example && !edit) {
-      setFrom(undefined);
-      setTo(undefined);
-      setStationId(undefined);
-    }
-    clearRoute();
-    setNearbyPoint(undefined);
-    setSelectedPoint(point);
-    setError("");
+  function pick(p: Point, field: Field = target) {
+    if (!inKarachi(p)) return notify("Choose a point in the Karachi demo area.", "warning");
+    const station = camps.find((c) => same(c.point, p));
+    if (field === "Destination" && station && !eligible(station))
+      return notify(station.name + " · " + waterStatus(station) + ". Choose another destination.", "warning");
+    if (same(p, field === "Start" ? to : from)) return notify("Choose two different points.", "warning");
+    reset();
     if (field === "Start") {
-      setFrom(point);
+      setFrom(p);
       setTarget("Destination");
     } else {
-      setStationId(match?.id);
-      setTo(point);
+      setTo(p);
+      setStationId(station?.id);
+      setTarget(from ? "Destination" : "Start");
     }
-    if (edit && routingConfigured && (loading || (route && !example))) {
-      void plan(field === "Start" ? point : from, field === "Destination" ? point : to);
-    } else if (edit && example) {
-      setError("The sample only follows its original pins. Reload the sample to restore it.");
-    }
-  }
-  function name(point?: Point) {
-    if (!point) return "Select a point";
-    return camps.find((camp) => distance(point, camp.point) < 1)?.name ?? "Custom pin";
   }
   function swap() {
-    if (!from && !to) return;
-    const next = camps.find((c) => from && distance(c.point, from) < 1);
-    if (next && waterStatus(next) !== "Available")
-      return rejectPoint(next.name + " · " + waterStatus(next) + ". Choose another water stop.");
-    clearRoute();
+    const next = camps.find((c) => same(c.point, from));
+    if (next && !eligible(next)) return notify(next.name + " · " + waterStatus(next), "warning");
+    reset();
     setFrom(to);
     setTo(from);
     setStationId(next?.id);
-    setError("");
     setTarget(to ? "Destination" : "Start");
-    setSelectedPoint(to);
-    setNearbyPoint(undefined);
-    setSearch("");
+    setTurn((t) => t + 1);
+  }
+  function finish(data: Plan, token: number) {
+    if (request.current !== token) return;
+    setPlan(data);
+    setBusy(false);
+    setDone(!data.warning && camps.some(eligible));
+    if (data.warning) notify(data.warning, "warning");
+    const n = camps.filter(eligible).length;
+    notify(
+      n +
+        " available water stations" +
+        (data.base
+          ? " · " + data.detours.length + (data.detours.length === 1 ? " routed stop" : " routed stops")
+          : ""),
+      n && !data.warning ? "success" : "info",
+    );
+    requestAnimationFrame(() => {
+      const el = results.current;
+      if (el && el.getBoundingClientRect().top > innerHeight * 0.66)
+        window.scrollBy({ top: el.getBoundingClientRect().top - innerHeight * 0.43, behavior: flow() });
+    });
   }
   function loadSample() {
-    clearRoute();
-    const { from, to } = sample.request;
-    setNearbyPoint(undefined);
-    setTarget("Start");
-    setSelectedPoint([from[1], from[0]]);
-    setFrom([from[1], from[0]]);
+    reset();
+    setFrom(ll(sample.request.from));
+    setTo(ll(sample.request.to));
     setStationId(undefined);
-    setTo([to[1], to[0]]);
-    setError("");
-    setRoute(sample.route);
+    setTarget("Start");
+    const station = camps.find(
+      (c) => same(c.point, [24.862, 67.029]) && eligible(c) && (!live || c.record?.isDemo),
+    );
+    const via: RouteResponse = { ...sample.route, ...saddarVia[mode] };
+    finish(
+      {
+        base: sample.route,
+        detours: station
+          ? [{ id: station.id, point: station.point, route: via, ...compareDetour(sample.route, via) }]
+          : [],
+      },
+      request.current,
+    );
   }
-
+  async function find() {
+    if (!anchor || invalid) return;
+    // Only replay recordings when both pins match this exact fixture.
+    if (
+      plan?.base?.source === "demo" ||
+      (!routingConfigured &&
+        from?.join() === ll(sample.request.from).join() &&
+        to?.join() === ll(sample.request.to).join())
+    )
+      return loadSample();
+    reset();
+    const token = request.current;
+    if (!from || !to) return finish({ detours: [] }, token);
+    if (!routingConfigured)
+      return finish(
+        { detours: [], warning: "Live routing unavailable. Showing straight-line distances from A only." },
+        token,
+      );
+    setBusy(true);
+    const input = { from: xy(from), to: xy(to), mode };
+    const direct = await getTripRoute(input);
+    if (token !== request.current) return;
+    if (!direct.ok)
+      return finish({ detours: [], warning: direct.error.message + " Straight-line distances only." }, token);
+    const base = direct.data,
+      detours: Detour[] = [];
+    const candidates = camps.filter(
+      (c) => eligible(c) && !same(c.point, from) && !same(c.point, to) && viaOffset(c, base) <= 300,
+    );
+    let incomplete = false;
+    async function worker() {
+      while (token === request.current && candidates.length) {
+        const c = candidates.shift()!;
+        const result = await getTripRoute({ ...input, via: xy(c.point) });
+        if (!result.ok || viaOffset(c, result.data) > 100) {
+          incomplete = true;
+          if (!result.ok && result.error.status === 429) candidates.length = 0;
+          continue;
+        }
+        detours.push({ id: c.id, point: c.point, route: result.data, ...compareDetour(base, result.data) });
+      }
+    }
+    await Promise.all([worker(), worker()]);
+    finish(
+      {
+        base,
+        detours: rankDetours(detours),
+        warning: incomplete
+          ? "Some detours could not be verified. Only confirmed routes are shown."
+          : undefined,
+      },
+      token,
+    );
+  }
+  async function showRoute(id: string) {
+    if (!base || !from || !to) return;
+    const token = ++request.current;
+    setSelecting("");
+    if (id && base.source !== "demo") {
+      const stop = trips.find((t) => t.id === id);
+      if (!stop) return;
+      setSelecting(id);
+      const result = await getTripRoute({ from: xy(from), to: xy(to), mode, via: xy(stop.point) });
+      if (token !== request.current) return;
+      setSelecting("");
+      if (!result.ok || viaOffset(stop.camp, result.data) > 100) {
+        notify("Unable to confirm the water stop. Your previous route is unchanged.", "error");
+        return;
+      }
+      const revised = { id, point: stop.point, route: result.data, ...compareDetour(base, result.data) };
+      setPlan((prev) =>
+        prev ? { ...prev, detours: rankDetours(prev.detours.map((d) => (d.id === id ? revised : d))) } : prev,
+      );
+    }
+    setChosen(id);
+    setPreview(false);
+    setFit((v) => v + 1);
+    notify(
+      id
+        ? "Water stop added. Destination kept."
+        : chosen
+          ? "Water stop removed."
+          : "Showing the direct route.",
+      "success",
+    );
+    map.current?.scrollIntoView({ behavior: flow(), block: "center" });
+  }
   return (
-    <>
-      <ScreenHeading section="Heat Relief" title="Trip planner" />
-      <div className="split planner">
-        <section className="stack">
+    <div className="journey">
+      <div className="journey-title row between wrap">
+        <h1>Trip planner</h1>
+        <button className="plain row" onClick={loadSample}>
+          <Route size={16} />
+          Load sample trip
+        </button>
+      </div>
+      <div className="journey-top">
+        <section className="panel directions">
+          <div className="row between">
+            <h2>Plan your route</h2>
+            <button
+              type="button"
+              className="plain"
+              onClick={() => {
+                reset();
+                setFrom(undefined);
+                setTo(undefined);
+                setStationId(undefined);
+                setTarget("Start");
+              }}
+            >
+              Clear
+            </button>
+          </div>
           <Glide selected={mode}>
-            {["Walk", "Road"].map((value) => (
+            {(["walk", "road"] as const).map((m) => (
               <button
-                key={value}
-                aria-pressed={mode === value}
+                key={m}
+                aria-pressed={mode === m}
                 onClick={() => {
-                  if (mode === value) return;
-                  setMode(value);
-                  clearRoute();
-                  setError("");
+                  if (mode === m) return;
+                  reset();
+                  setMode(m);
                   setRider(false);
                 }}
               >
-                {value}
+                {m === "walk" ? <Footprints size={17} /> : <Car size={17} />}
+                {m === "walk" ? "Walk" : "Road"}
               </button>
             ))}
           </Glide>
-          {mode === "Road" && (
-            <label className="row fresh-switch">
-              <input type="checkbox" checked={rider} onChange={(e) => setRider(e.target.checked)} />
-              Rider mode · Car-based road estimate
-            </label>
-          )}
-          <p>Choose a field, then tap the map or select a Karachi landmark.</p>
-          {["Start", "Destination"].map((field, index) => (
+          <div className="endpoints">
+            {(["Start", "Destination"] as const).map((field, i) => {
+              const p = i ? to : from,
+                c = camps.find((x) => same(x.point, p));
+              return (
+                <div key={field} className="point-choice" data-current={target === field}>
+                  <button
+                    className="point-letter"
+                    aria-label={field + " map pin"}
+                    aria-pressed={target === field}
+                    onClick={() => setTarget(field)}
+                  >
+                    {i ? "B" : "A"}
+                  </button>
+                  <SearchableCombobox
+                    label={field + " landmark"}
+                    value={c?.id ?? ""}
+                    options={choices}
+                    onOpen={() => setTarget(field)}
+                    choose={(id) => {
+                      const match = camps.find((x) => x.id === id);
+                      if (match) pick(match.point, field);
+                    }}
+                  >
+                    <small>{field}</small>
+                    <strong>
+                      {c?.name ??
+                        (p ? p.map((v) => v.toFixed(5)).join(", ") : i ? "Where to?" : "Choose a start")}
+                    </strong>
+                  </SearchableCombobox>
+                </div>
+              );
+            })}
             <button
-              key={field}
-              className="point-choice"
-              aria-pressed={field === target}
-              onClick={() => {
-                setTarget(field);
-                setSelectedPoint(index ? to : from);
-              }}
+              aria-label="Swap locations"
+              title="Swap locations"
+              className="swap-pins"
+              disabled={!from && !to}
+              onClick={swap}
             >
-              <span>{field}</span>
-              <strong>{name(index ? to : from)}</strong>
-              {(index ? to : from)?.map((value) => value.toFixed(6)).join(", ")}
+              <ArrowDownUp size={17} key={turn} />
             </button>
-          ))}
-          <button className="plain row swap" disabled={!from && !to} onClick={swap}>
-            <ArrowDownUp size={16} />
-            Swap locations
-          </button>
-          <label className="field">
-            {target} landmark
-            <select
-              value=""
-              onChange={(e) => {
-                const camp = camps.find((item) => item.id === e.target.value);
-                if (camp) pick(camp.point);
+          </div>
+          <div className="pin-tools">
+            <Locate onPoint={(p) => pick(p, "Start")} />
+            <button
+              className="plain row"
+              onClick={() => {
+                setTarget(target === "Start" ? "Destination" : "Start");
               }}
             >
-              <option value="">Select landmark</option>
-              {camps.map((camp) => (
-                <option key={camp.id} value={camp.id}>
-                  {camp.name}
-                </option>
-              ))}
-            </select>
+              <MapPin size={15} />
+              Pin {target === "Start" ? "B" : "A"} instead
+            </button>
+          </div>
+          <small>Tap the map to place {target === "Start" ? "A" : "B"}. Drag a pin to adjust it.</small>
+          <label className="ride">
+            <Bike size={18} /> Rider mode
+            <input
+              type="checkbox"
+              checked={rider}
+              onChange={(e) => {
+                if (e.target.checked && mode !== "road") {
+                  reset();
+                  setMode("road");
+                }
+                setRider(e.target.checked);
+              }}
+            />
           </label>
-          <Locate onPoint={pick} />
-          <button
-            className="btn"
-            disabled={!from && !to}
-            onClick={() => {
-              const point = selectedPoint ?? (target === "Destination" ? (to ?? from) : (from ?? to));
-              if (!point) return;
-              setSearch("");
-              setNearbyPoint(point);
-              nearbyPanel.current?.scrollIntoView({
-                behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-                  ? "instant"
-                  : "smooth",
-                block: "start",
-              });
-            }}
+          {rider && <small>Car-based estimate. Stop before using your phone.</small>}
+          {invalid && <small role="alert">Destination unavailable. Choose a new point.</small>}
+          <Tap
+            className="find-water"
+            disabled={!anchor || !!invalid}
+            busy={busy}
+            done={done}
+            onClick={find}
+            aria-label="Find nearby water"
           >
-            Find nearby water
-          </button>
-          <small>
-            Choose a landmark or drop a start pin to find water nearby. Distances are straight-line estimates.
-          </small>
-          {invalid && (
-            <p role="alert">
-              Destination unavailable ·{" "}
-              {!selectedStation
-                ? "Station removed"
-                : waterStatus(selectedStation) === "Available"
-                  ? "Location changed"
-                  : waterStatus(selectedStation)}
-              . Choose another stop.
-            </p>
+            {!busy && !done && <Droplet size={18} />}
+            {busy ? "Comparing routes…" : done ? "Search complete" : "Find nearby water"}
+          </Tap>
+          {!route && (
+            <small>
+              {routingConfigured
+                ? "Route searches send pins and nearby stop coordinates to OpenRouteService."
+                : "Live routing unavailable. Try the fixed Saddar sample or compare straight-line distances."}
+            </small>
           )}
-          {error && (
-            <p ref={errorRef} className="feedback error" role="alert">
-              {error}
-            </p>
+          {route && (
+            <div className="trip-summary" role="status">
+              <strong>
+                <Route size={16} />
+                {metres(route.distanceM)}
+              </strong>
+              <strong>
+                <Clock3 size={16} />
+                {duration(route.durationS)}
+              </strong>
+              <small>
+                {base?.source === "demo" ? "Sample · " : ""}
+                {active
+                  ? (chosen ? "Via " : "Preview via ") +
+                    active.camp.name +
+                    " · " +
+                    delta(active.extraM, metres) +
+                    " · " +
+                    delta(active.extraS, duration)
+                  : "Direct route"}{" "}
+              </small>
+            </div>
           )}
-          {from && to && (
-            <p>
-              {metres(distance(from, to))} straight-line ·{" "}
-              {mode === "Road" ? "Car profile" : "Walking profile"}
-            </p>
+          {active && (
+            <button className="plain row" onClick={() => showRoute("")}>
+              <X size={16} />
+              {chosen ? "Remove water stop" : "Show direct route"}
+            </button>
           )}
-          {routingConfigured ? (
-            <>
-              <small>The selected pins are sent to OpenRouteService when you request a route.</small>
-              <button className="btn" disabled={!from || !to || loading} onClick={() => void plan()}>
-                {loading ? "Finding route…" : "Find route"}
-              </button>
-            </>
-          ) : (
-            <p>Live routing is unavailable here. The {sample.name} uses fixed example pins.</p>
-          )}
-          <button className="btn outline" onClick={loadSample}>
-            Load sample trip
-          </button>
-          {rider && (
-            <p className="caution p-3">
-              Stop before using your phone. Choose a water break reminder for the ride.
-            </p>
-          )}
-          <p>Carry drinking water and plan stops in shade. Take breaks before you feel exhausted.</p>
-          {weather?.band && !weather.isStale && ["danger", "extreme_danger"].includes(weather.band) && (
-            <p className="caution p-3">
-              High modeled heat stress. Consider rescheduling strenuous outdoor activity.
-            </p>
-          )}
-          <ReminderControls />
         </section>
-        <section className="stack">
+        <div ref={map} className="trip-map" data-stop={chosen || undefined}>
           <MapLoader
+            journey
             citywide
             recenter={fit}
-            selected={stationId}
+            stop={active?.point}
             onSelect={(id) => {
-              const c = camps.find((item) => item.id === id);
+              const c = camps.find((c) => c.id === id);
               if (c) pick(c.point);
             }}
-            items={waterStations
-              .filter((c) => options.includes(c))
-              .map((camp) => ({
-                ...camp,
-                detail: waterStatus(camp) + " · " + checkLabel(camp),
-                inactive: waterStatus(camp) !== "Available",
+            items={camps
+              .filter((c) => c.water && c.id !== active?.id && !pins.some((p) => same(p, c.point)))
+              .map((c) => ({
+                ...c,
                 layer: "Water",
+                inactive: !eligible(c),
+                detail: waterStatus(c) + " · " + checkLabel(c),
               }))}
             route={line}
             pins={pins}
             pinLabels={from ? ["A", "B"] : ["B"]}
             focus={to ?? from}
             onPin={pick}
-            onPinMove={(index, point) => pick(point, index === 0 && from ? "Start" : "Destination", true)}
+            onPinMove={(i, p) => pick(p, i === 0 && from ? "Start" : "Destination")}
           />
+          <div className="trip-caption">
+            <Navigation size={15} />
+            {base?.source === "demo"
+              ? "Saddar sample"
+              : active
+                ? chosen
+                  ? "Via water stop"
+                  : "Route preview"
+                : route
+                  ? "Direct route"
+                  : "Karachi"}
+          </div>
           {line && (
-            <button className="btn outline" onClick={() => setFit((n) => n + 1)}>
-              Fit route
+            <button className="fit-trip" aria-label="Fit route" onClick={() => setFit((n) => n + 1)}>
+              <Scan size={20} />
             </button>
           )}
-          <Weather />
-          {line && from && to && (
-            <div className="route-snaps">
-              {[from, to].map((point, index) => {
-                const offset = distance(point, line[index ? line.length - 1 : 0]);
-                return (
-                  <span key={index}>
-                    {index ? "B" : "A"} ·{" "}
-                    {offset < 2 ? "On route" : "Snapped " + metres(offset) + " to the route"}
-                  </span>
-                );
-              })}
+          {route && line && (
+            <div className="trip-credit">
+              {route.attribution}
+              <br />
+              {pins
+                .map((p, i) => {
+                  const gap = distance(p, line[i ? line.length - 1 : 0]);
+                  return (i ? "B" : "A") + (gap < 2 ? " on route" : " snapped " + metres(gap));
+                })
+                .join(" · ")}
+              {active && " · Stop " + metres(viaOffset(active.camp, route)) + " from line"}
             </div>
           )}
-          <div ref={nearbyPanel} className="panel stack" aria-label="Nearby water stations">
-            <h2>
-              {nearbyPoint
-                ? "Water stations near your selected location"
-                : from
-                  ? "Water stations nearest your start"
-                  : to
-                    ? "Water stations nearest your destination"
-                    : "Water stations in Karachi"}
-            </h2>
-            <SearchBox label="Filter stations by name or area" value={search} onChange={setSearch} />
-            <small>
-              {anchor
-                ? "Up to three nearest confirmed stations · Straight-line estimates"
-                : "Select a start to sort by distance"}
-            </small>
-            <span className="sr-only" role="status">
-              {confirmed.length} confirmed results shown. {other.length} unavailable or uncertain.
-            </span>
-            {!confirmed.length && <p>No confirmed water here. Try another area or check again later.</p>}
-            {nearby.map(({ camp, distanceM }, index) => {
-              const reason = waterStatus(camp);
-              const same = from && distance(from, camp.point) < 1;
-              return (
-                <div className="entry station-option" data-active={stationId === camp.id} key={camp.id}>
-                  {index === confirmed.length && <h3>Unavailable or uncertain</h3>}
-                  <strong>{camp.name}</strong>
-                  <small id={"check-" + camp.id}>
-                    {distanceM === undefined ? camp.area : metres(distanceM) + " from your pin"} · {reason} ·{" "}
-                    {checkLabel(camp)}
-                    {camp.record?.isDemo && " · Demo station"}
-                    {same && " · Current start. Select a different destination."}
-                  </small>
-                  {reason === "Available" && (
-                    <button
-                      className="btn outline"
-                      disabled={!!same}
-                      aria-describedby={"check-" + camp.id}
-                      aria-label={"Use as destination — " + camp.name}
-                      onClick={() => pick(camp.point, "Destination")}
-                    >
-                      Use as destination
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          {route && (
-            <>
-              <h2>{example ? "Sample water stops" : "Water stops near the route"}</h2>
-              <p>
-                {route.attribution} · {metres(route.distanceM)} · About {Math.round(route.durationS / 60)}{" "}
-                minutes · {route.profile === "driving-car" ? "Car-based road estimate" : "Walking estimate"}.
-                Street access and detours are unverified.
-              </p>
-              {!stops.length && (
-                <p>No confirmed stops within 300 m of this route. Check other locations before travelling.</p>
-              )}
-              {stops.map(({ camp, offsetM, distanceAlongM }) => (
-                <div key={camp.id} className="entry">
-                  <h3>{camp.name}</h3>
-                  <small>
-                    {metres(distanceAlongM)} along route · {metres(offsetM)} from the line ·{" "}
-                    {checkLabel(camp)}
-                    {camp.record?.isDemo && " · Demo station"}
-                  </small>
-                </div>
-              ))}
-              {additional.length > 0 && <h3>Other stations along the route</h3>}
-              {additional.map(({ camp, offsetM, distanceAlongM }) => (
-                <div className="entry" key={camp.id}>
-                  <h3>{camp.name}</h3>
-                  <small>
-                    {metres(distanceAlongM)} along route · {metres(offsetM)} from the line ·{" "}
-                    {waterStatus(camp)} · {checkLabel(camp)}
-                    {camp.record?.isDemo && " · Demo station"}
-                  </small>
-                </div>
-              ))}
-            </>
-          )}
-        </section>
+        </div>
       </div>
-    </>
+      <section className="trip-results" ref={results} aria-label="Nearby water stations">
+        <div className="panel water-list">
+          <div className="row between wrap">
+            <h2>Water stations {ready && <Tally value={rows.length} />}</h2>
+            {ready && (
+              <SearchBox label="Filter stations by name or area" value={search} onChange={setSearch} />
+            )}
+          </div>
+          <Handoff kind="stations" loading={busy}>
+            {!ready ? (
+              <div className="journey-empty">
+                <MapPin />
+                Select a start or destination and press Find nearby water.
+              </div>
+            ) : (
+              <>
+                <small>
+                  Straight-line from {from ? "your start" : "your destination"} · {available.length} confirmed
+                  available citywide
+                </small>
+                {!rows.length && <p role="status">No matching stations.</p>}
+                <div className="trip-scroll">
+                  {rows.map(({ camp: c, meters }) => (
+                    <div key={c.id} className="station-option" data-active={active?.id === c.id}>
+                      <span className="water-dot">
+                        <Droplet size={17} />
+                      </span>
+                      <div>
+                        <strong>{c.name}</strong>
+                        <small>
+                          {c.area} · {metres(meters)}
+                          {same(c.point, from) && " · Current start"}
+                        </small>
+                        <small>
+                          {checkLabel(c)}
+                          {c.record?.isDemo && " · Demo"}
+                        </small>
+                      </div>
+                      <span className="water-state" data-ok={eligible(c)}>
+                        {waterStatus(c)}
+                      </span>
+                      {eligible(c) && (
+                        <button
+                          className="plain"
+                          disabled={same(c.point, from)}
+                          aria-label={"Use as destination — " + c.name}
+                          onClick={() => {
+                            pick(c.point, "Destination");
+                            map.current?.scrollIntoView({ block: "center", behavior: flow() });
+                          }}
+                        >
+                          Set as B
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </Handoff>
+        </div>
+        <aside className="panel suggestions">
+          <h2>
+            <Star size={18} /> Recommended stops
+          </h2>
+          <Handoff kind="charts" loading={busy}>
+            {!ready ? (
+              <div className="journey-empty">
+                <Route />
+                Set both points to compare water stops along the route.
+              </div>
+            ) : !base ? (
+              <>
+                <small>{plan?.warning ?? "Set both points and search to compare detours."}</small>
+                <h3>Nearest by straight line</h3>
+                {available
+                  .filter((r) => !same(r.camp.point, anchor))
+                  .slice(0, 3)
+                  .map(({ camp: c, meters }) => (
+                    <div className="row between" key={c.id}>
+                      {c.name}
+                      <strong>{metres(meters)}</strong>
+                    </div>
+                  ))}
+                {!available.some((x) => !same(x.camp.point, anchor)) && (
+                  <p>No other confirmed water available.</p>
+                )}
+              </>
+            ) : (
+              <>
+                <small>
+                  {base.source === "demo" ? "Fixed sample · " : ""}Fresh water within 300 m of the route,
+                  ranked by extra distance then time.
+                </small>
+                {plan?.warning && <small>{plan.warning}</small>}
+                {base.source !== "demo" && (
+                  <small>
+                    OpenRouteService · {base.profile === "driving-car" ? "Car" : "Walking"} profile
+                  </small>
+                )}
+                {chosen && !active && <p role="alert">Stop no longer available. Showing direct route.</p>}
+                {!trips.length && <p>No confirmed routed water stops. Try a different route.</p>}
+                <div className="trip-scroll">
+                  {trips.map((d, i) => (
+                    <article className="stop-card" key={d.id} data-picked={chosen === d.id}>
+                      {i === 0 && (
+                        <span className="best">
+                          <Star size={13} />
+                          Recommended
+                        </span>
+                      )}
+                      <h3>{d.camp.name}</h3>
+                      <small>
+                        {d.camp.area} · Available · {checkLabel(d.camp)}
+                      </small>
+                      <small>{metres(distance(from!, d.point))} from start · straight-line</small>
+                      <div className="proximity" title="Proximity to the direct route">
+                        <i style={{ width: Math.max(0, 100 - viaOffset(d.camp, base) / 3) + "%" }} />
+                      </div>
+                      <small>{metres(viaOffset(d.camp, base))} from direct route</small>
+                      <div className="row">
+                        <Route size={16} />
+                        {delta(d.extraM, metres)}
+                        <Clock3 size={16} />
+                        {delta(d.extraS, duration)}
+                      </div>
+                      <Tap
+                        busy={selecting === d.id}
+                        disabled={!!selecting}
+                        className="outline"
+                        onClick={() => showRoute(chosen === d.id ? "" : d.id)}
+                      >
+                        {chosen === d.id ? (
+                          <>
+                            <Check size={16} />
+                            Remove stop
+                          </>
+                        ) : (
+                          "Select This Station"
+                        )}
+                      </Tap>
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
+          </Handoff>
+        </aside>
+      </section>
+      <div className="journey-foot">
+        <Weather />
+        <small>
+          Carry drinking water and plan stops in shade. Take breaks before you feel exhausted.{" "}
+          {weather?.band &&
+            !weather.isStale &&
+            ["danger", "extreme_danger"].includes(weather.band) &&
+            "High modeled heat stress. Consider rescheduling strenuous activity."}
+        </small>
+      </div>
+    </div>
   );
 }

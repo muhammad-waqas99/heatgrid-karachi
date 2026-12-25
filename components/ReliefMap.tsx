@@ -34,7 +34,12 @@ function pinDirections(items: MapItem[]) {
 
 function iconFor(item: MapItem, side: number) {
   return L.divIcon({
-    className: ["map-pin", item.layer, item.inactive ? "inactive" : "", side ? (side > 0 ? "east-pin" : "west-pin") : ""].join(" "),
+    className: [
+      "map-pin",
+      item.layer,
+      item.inactive ? "inactive" : "",
+      side ? (side > 0 ? "east-pin" : "west-pin") : "",
+    ].join(" "),
     iconSize: [34, 34],
     iconAnchor: [17 - 13 * side, side ? 32 : 37],
     html:
@@ -111,6 +116,8 @@ export default function ReliefMap({
   pins,
   pinLabels,
   route,
+  stop,
+  journey,
   onSelect,
   cells,
   onPin,
@@ -124,8 +131,9 @@ export default function ReliefMap({
   const markers = useRef(new Map<string, { marker: L.Marker; key: string }>());
   const [tileStatus, setTileStatus] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const refitRoute = useEffectEvent(()=>{
-    if(route?.length && route.every(inKarachi)) instance.current?.fitBounds([...route,...(pins??[])],{padding:[38,40],animate:false});
+  const refitRoute = useEffectEvent(() => {
+    if (route?.length && route.every(inKarachi))
+      instance.current?.fitBounds([...route, ...(pins ?? [])], { padding: [38, 40], animate: false });
   });
   const initialize = useEffectEvent((node: HTMLDivElement) => createMap(node, east, citywide, focus, route));
   const pick = useEffectEvent((point: Point) => onPin?.(point));
@@ -142,7 +150,7 @@ export default function ReliefMap({
     const registry = markers.current;
     map.on("click", ({ latlng }) => pick([latlng.lat, latlng.lng]));
     const observer = new ResizeObserver(() => {
-      map.invalidateSize({animate:false});
+      map.invalidateSize({ animate: false });
       refitRoute();
     });
     observer.observe(container.current);
@@ -256,8 +264,11 @@ export default function ReliefMap({
       const active = selected === item.id;
       const node = marker.getElement();
       node?.classList.toggle("chosen", active);
-      node?.setAttribute("role",interactive ? "button" : "img");
-      node?.setAttribute("aria-label", item.name + ", " + item.layer + (item.detail ? ", "+item.detail : ""));
+      node?.setAttribute("role", interactive ? "button" : "img");
+      node?.setAttribute(
+        "aria-label",
+        item.name + ", " + item.layer + (item.detail ? ", " + item.detail : ""),
+      );
       if (interactive) node?.setAttribute("aria-pressed", String(active));
       marker.setZIndexOffset(active ? 1000 : 0);
       if (active) marker.openTooltip();
@@ -270,15 +281,38 @@ export default function ReliefMap({
     }
   }, [citywide, east, items, interactive, selected]);
 
-  const pinKey = JSON.stringify([pins, pinLabels]);
+  const pinKey = JSON.stringify([pins, pinLabels, stop]);
   const drawRoute = useEffectEvent(() => {
     const map = instance.current;
     if (!map) return;
     const group = L.layerGroup().addTo(map);
     if (route?.length && route.every(inKarachi)) {
       const style = { smoothFactor: 0, interactive: false };
-      L.polyline(route, { ...style, weight: 8, color: "white" }).addTo(group);
-      L.polyline(route, { ...style, weight: 4, color: "#1258b5", className: "hg-route" }).addTo(group);
+      for (const options of [
+        { weight: 9, color: "white", className: "route-casing" },
+        { weight: 5, color: "#1768de", className: "hg-route" },
+      ]) {
+        const line = L.polyline(route, { ...style, ...options, noClip: true }).addTo(group);
+        const path = line.getElement();
+        if (journey && path && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          path.setAttribute("pathLength", "1");
+          path.animate(
+            [
+              { strokeDasharray: "1 1", strokeDashoffset: 1 },
+              { strokeDasharray: "1 1", strokeDashoffset: 0 },
+            ],
+            { duration: 1300, easing: "ease-in-out" },
+          );
+        }
+      }
+      if (stop)
+        L.marker(stop, {
+          icon: L.divIcon({ className: "water-waypoint", iconSize: [22, 22], iconAnchor: [11, 11] }),
+          title: "Water stop",
+          zIndexOffset: 1500,
+        })
+          .bindTooltip("Water stop", { permanent: true, direction: "top", offset: [0, -13] })
+          .addTo(group);
       pins?.forEach((pin, index) => {
         const endpoint = route[index ? route.length - 1 : 0];
         if (distance(pin, endpoint) < 2) return;
@@ -304,7 +338,11 @@ export default function ReliefMap({
       }
 
       const marker = L.marker(point, {
-        icon: L.divIcon({ className: "position-pin", iconSize: [22, 22], iconAnchor: [11, 11] }),
+        icon: L.divIcon({
+          className: "position-pin" + (journey ? " journey-" + label : ""),
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+        }),
         draggable: true,
         autoPan: true,
         title: "Drag " + label + " pin",
@@ -321,7 +359,7 @@ export default function ReliefMap({
       group.remove();
     };
   });
-  useEffect(() => drawRoute(), [citywide, draggablePins, east, pinKey, route]);
+  useEffect(() => drawRoute(), [citywide, draggablePins, east, pinKey, route, journey, recenter]);
 
   const setViewport = useEffectEvent(() => {
     const map = instance.current;
@@ -330,9 +368,11 @@ export default function ReliefMap({
     if (route?.length && route.every(inKarachi))
       map.fitBounds([...route, ...(pins ?? [])], {
         paddingTopLeft: [40, 60],
-        paddingBottomRight: [78, 42],
-        animate: false,
+        paddingBottomRight: [65, 50],
+        animate: !!journey && !matchMedia("(prefers-reduced-motion: reduce)").matches,
+        duration: 0.45,
       });
+    else if (journey && pins?.length === 2) map.fitBounds(pins, { padding: [45, 60], maxZoom: 16 });
     else if (focus && inKarachi(focus)) {
       const zoom = selected ? Math.max(14, map.getZoom()) : 15;
       const point = map.project(focus, zoom);
@@ -347,9 +387,10 @@ export default function ReliefMap({
       map.setView(eastCenter, eastZoom(map.getSize().x), { animate: false });
     }
   });
+  const journeyPins = journey ? pinKey : "";
   const focusKey = focus?.join();
 
-  useEffect(() => setViewport(), [citywide, east, focusKey, route, selected, recenter]);
+  useEffect(() => setViewport(), [citywide, east, focusKey, route, selected, recenter, journey, journeyPins]);
 
   return (
     <div className="map-frame">

@@ -47,7 +47,7 @@ export default function KarachiBackdrop() {
       disk.position.set(-1.69, 2.25, -7.55).applyQuaternion(camera.quaternion).add(aim);
       for (const pin of pins) pin.marker.quaternion.copy(camera.quaternion);
       renderer.render(scene, camera);
-      el.dataset.ready = "true";
+      if (!el.dataset.ready) el.dataset.ready = "true";
     }
     function schedule() {
       if (!frame && !document.hidden) frame = requestAnimationFrame(draw);
@@ -76,39 +76,41 @@ export default function KarachiBackdrop() {
       sky.intensity = dark ? 1.18 : 1.49;
       schedule();
     }
-    function move(e: PointerEvent) {
-      if (reduced.matches || e.pointerType !== "mouse" || document.hidden) return;
-      gsap.to(pose, {
-        angle: 0.39 + (e.clientX / innerWidth - 0.5) * 0.24,
-        tilt: 0.423 + (e.clientY / innerHeight - 0.5) * 0.07,
-        duration: 1.25,
-        ease: "power3.out",
-        overwrite: "auto",
-        onUpdate: schedule,
-      });
+    let rotation: gsap.core.Tween | undefined;
+    function sync() {
+      rotation?.paused(document.hidden || !active);
+      schedule();
     }
     function motion() {
-      gsap.killTweensOf(pose);
-      Object.assign(pose, { angle: 0.39, tilt: 0.423, zoom: 1 });
+      rotation?.kill();
+      rotation = undefined;
+      pose.angle = 0.39;
       if (!reduced.matches)
-        gsap.from(pose, { angle: 0.11, zoom: 0.9, duration: 2.3, ease: "power3.out", onUpdate: schedule });
-      schedule();
+        rotation = gsap.to(pose, {
+          angle: 0.39 + Math.PI * 2,
+          duration: 100,
+          repeat: -1,
+          ease: "none",
+          onUpdate: schedule,
+        });
+      sync();
     }
     function lost(e: Event) {
       e.preventDefault();
       active = false;
+      sync();
       delete el.dataset.ready;
     }
     function restored() {
       active = true;
+      sync();
       size();
     }
     const observer = new ResizeObserver(size),
       themes = new MutationObserver(light);
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     observer.observe(el);
-    document.addEventListener("visibilitychange", schedule);
-    window.addEventListener("pointermove", move);
+    document.addEventListener("visibilitychange", sync);
     scheme.addEventListener("change", light);
     reduced.addEventListener("change", motion);
     el.addEventListener("webglcontextlost", lost);
@@ -122,8 +124,7 @@ export default function KarachiBackdrop() {
       cancelAnimationFrame(frame);
       observer.disconnect();
       themes.disconnect();
-      document.removeEventListener("visibilitychange", schedule);
-      window.removeEventListener("pointermove", move);
+      document.removeEventListener("visibilitychange", sync);
       scheme.removeEventListener("change", light);
       reduced.removeEventListener("change", motion);
       el.removeEventListener("webglcontextlost", lost);

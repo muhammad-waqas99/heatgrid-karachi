@@ -1,4 +1,5 @@
 "use client";
+import {CustomSelect} from "./CustomSelect";
 
 import { useCallback, useState, type FormEvent } from "react";
 import { getCitizenSettings, getReliefRequests, getReportHistory, reviewReliefRequest, saveCitizenSettings, submitReliefRequest } from "@/lib/operations";
@@ -58,10 +59,10 @@ function CitizenProfile({ userId }: { userId: string }) {
           <label className="field">Display name<input name="displayName" defaultValue={data?.display_name}
             required minLength={2} maxLength={60} autoComplete="nickname" /></label>
           <label className="field">Water break reminder
-            <select name="interval" defaultValue={data?.water_break_minutes ?? 0}>
+            <CustomSelect name="interval" defaultValue={data?.water_break_minutes ?? 0}>
               <option value="0">Off</option>
               {[15, 30, 45, 60].map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes</option>)}
-            </select>
+            </CustomSelect>
           </label>
           <button className="btn outline" disabled={mutation.pending}>Save profile</button>
         </form>
@@ -107,9 +108,9 @@ function RequestForm({ refresh }: { refresh: () => Promise<void> }) {
         <MapLoader items={[]} pins={point ? [point] : []} focus={point} onPin={pick} onPinMove={(_, location) => pick(location)} />
         <Locate onPoint={pick} />
         <small>{point ? `${point[0].toFixed(6)}, ${point[1].toFixed(6)}` : "Choose a public location"}</small>
-        <label className="field">Request type<select name="kind">
+        <label className="field">Request type<CustomSelect name="kind">
           {Object.entries(requestLabels).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
-        </select></label>
+        </CustomSelect></label>
         <label className="field">Describe the local need<textarea name="description" required minLength={8} maxLength={500} /></label>
         <label className="row"><input type="checkbox" required />This is a public location.</label>
         {error && <DataNotice error>{error}</DataNotice>}

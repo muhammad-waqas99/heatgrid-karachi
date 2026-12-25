@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { notify } from "./Feedback";
 import type { Result } from "@/lib/errors";
 
 export function useMutation() {
@@ -20,11 +21,14 @@ export function useMutation() {
     try {
       const result = await action();
       if (result.ok || result.error.code === "conflict") await refresh();
-      setMessage(
-        result.ok ? { text: success, error: false } : { text: result.error.message, error: true },
-      );
+      if (result.ok) notify(success, "success");
+      else {
+        notify(result.error.message, "error");
+        setMessage({ text: result.error.message, error: true });
+      }
       return result.ok;
     } catch {
+      notify("The service is unavailable. Try again shortly.", "error");
       setMessage({ text: "The service is unavailable. Try again shortly.", error: true });
       return false;
     } finally {

@@ -2,6 +2,7 @@
 
 import { type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { Tally, Handoff } from "./OverviewControls";
 import { Count } from "./Motion";
 import { type Station } from "./demo/fixtures";
 
@@ -11,7 +12,11 @@ export function Metric({
   value,
   detail,
   tone,
+  animated,
+  loading,
 }: {
+  animated?: boolean;
+  loading?: boolean;
   icon: LucideIcon;
   label: string;
   value?: number;
@@ -20,14 +25,18 @@ export function Metric({
 }) {
   return (
     <article className={"metric tone-" + tone}>
-      <span className="metric-icon">
-        <Icon size={21} />
-      </span>
-      <div>
-        <h2>{label}</h2>
-        <strong>{value === undefined ? "—" : <Count value={value} />}</strong>
-        <small>{value === undefined ? "Awaiting data" : detail}</small>
-      </div>
+      <Handoff kind="stat" loading={Boolean(loading && value === undefined)}>
+        <span className="metric-icon">
+          <Icon size={21} />
+        </span>
+        <div>
+          <h2>{label}</h2>
+          <strong>
+            {value === undefined ? "—" : animated ? <Tally value={value} /> : <Count value={value} />}
+          </strong>
+          <small>{value === undefined ? "Awaiting data" : detail}</small>
+        </div>
+      </Handoff>
     </article>
   );
 }

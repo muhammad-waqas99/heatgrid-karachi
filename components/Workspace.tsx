@@ -2,14 +2,19 @@
 
 import { Identity } from "./Controls";
 import { useState } from "react";
-import { LockKeyhole, ChevronRight, UserRound, Tent, ClipboardList } from "lucide-react";
+import { Check, Eye, EyeOff, ArrowRight, ChevronRight, UserRound, Tent, ClipboardList } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode } from "react";
 import { usePreview } from "./demo/Preview";
 import { roleHomePaths } from "@/lib/auth";
 import { DataNotice } from "./DataNotice";
-import { UserPlus } from "lucide-react";
+import dynamic from "next/dynamic";
+import Image from "next/image";
+import { useRef, useEffect } from "react";
+import { Glide, useEntrance } from "./Motion";
+import { Splash, Tap, HoldExit } from "./OverviewControls";
+const Backdrop = dynamic(() => import("./KarachiBackdrop"), { ssr: false });
 import { ScreenHeading } from "./ScreenHeading";
 
 const routes = { Citizen: "/my-activity", Operator: "/operator", Admin: "/admin" };
@@ -66,86 +71,36 @@ export function Gate({ name, children }: { name: Workspace; children: ReactNode 
   );
 }
 
-function DemoAccount() {
-  const { workspace, setWorkspace } = usePreview();
-  const router = useRouter();
-  function preview(name: Workspace) {
-    setWorkspace(name);
-    router.push(routes[name]);
-  }
-  return (
-    <>
-      <ScreenHeading section="Account" title={workspace ? workspace + " preview" : "Sign in"} />
-      <div className="split account">
-        <Identity />
-        <section className="stack panel">
-          <h2>Explore the demo</h2>
-          <p>
-            Each preview uses fictional records. Changes stay in this tab until refresh. Use sample
-            information only.
-          </p>
-          {(Object.keys(routes) as Workspace[]).map((name) => {
-            const Icon = icons[name];
-            return (
-              <button
-                key={name}
-                aria-label={name + " preview"}
-                className="workspace-option"
-                onClick={() => preview(name)}
-              >
-                <Icon />
-                <span>
-                  <strong>{name} preview</strong>
-                  <small>{descriptions[name]}</small>
-                </span>
-                <ChevronRight />
-              </button>
-            );
-          })}
-          {workspace && (
-            <button
-              className="plain"
-              onClick={() => {
-                setWorkspace(undefined);
-                router.push("/");
-              }}
-            >
-              Exit preview
-            </button>
-          )}
-        </section>
-        <section className="stack">
-          <LockKeyhole size={26} />
-          <h2>Account access</h2>
-          <p>
-            Account sign-in is offline. You can still browse the city map, check cleanup events and read the
-            safety guide.
-          </p>
-          <Link className="text-link" href="/signup">
-            Getting a citizen account
-          </Link>
-          <Link className="text-link" href="/">
-            Browse city map
-          </Link>
-          <Link className="text-link" href="/cleanups">
-            View cleanups
-          </Link>
-        </section>
-      </div>
-    </>
-  );
-}
-
 export function Account({ next }: { next?: string }) {
-  const { live } = usePreview();
-  const router = useRouter();
-  const [reveal, setReveal] = useState(false);
-  if (!live) return <DemoAccount />;
-  const { session, error, signIn, signOut, isSubmitting } = live.auth;
+  const { live, workspace, setWorkspace } = usePreview(),
+    router = useRouter();
+  const [preview, setPreview] = useState(Boolean(workspace && !live)),
+    [reveal, setReveal] = useState(false),
+    [success, setSuccess] = useState(""),
+    [invalid, setInvalid] = useState("");
+  const session = live?.auth.session,
+    signed = session?.status === "authenticated" || session?.status === "profile_missing";
+  const page = useRef<HTMLElement>(null),
+    timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEntrance(page, "access", ".glass, .glass > *");
+  useEffect(() => () => clearTimeout(timer.current), []);
+  function go(path: string, message: string, replace = false) {
+    const panel = page.current?.querySelector<HTMLElement>(".glass");
+    if (panel) panel.style.minHeight = panel.offsetHeight + "px";
+    setSuccess(message);
+    timer.current = setTimeout(
+      () => {
+        if (replace) router.replace(path);
+        else router.push(path);
+      },
+      matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420,
+    );
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const result = await signIn({
+    if (!live || success) return;
+    const result = await live.auth.signIn({
       email: String(form.get("email")),
       password: String(form.get("password")),
     });
@@ -153,81 +108,149 @@ export function Account({ next }: { next?: string }) {
     const role = result.data.profile.role;
     const citizenTarget =
       typeof next === "string" && (next === "/reports/new" || /^\/cleanups\/[0-9a-f-]{36}$/i.test(next));
-    router.replace(role === "citizen" && citizenTarget ? next : roleHomePaths[role]);
+    go(role === "citizen" && citizenTarget ? next : roleHomePaths[role], "Signed in", true);
   }
   return (
-    <>
-      <ScreenHeading
-        section="Account"
-        title={
-          session.status === "authenticated" || session.status === "profile_missing"
-            ? "Your account"
-            : "Sign in"
-        }
-      />
-      <div className="split account">
-        <Identity />
-        <section className="panel stack">
-          {session.status === "loading" ? (
-            <DataNotice loading>Checking your session…</DataNotice>
-          ) : session.status === "authenticated" || session.status === "profile_missing" ? (
-            <>
-              {session.status === "authenticated" && (
-                <>
-                  <p>Signed in as {session.profile.role}.</p>
-                  <Link className="btn" href={roleHomePaths[session.profile.role]}>
-                    Open workspace
-                  </Link>
-                </>
-              )}
-              <button className="plain" disabled={isSubmitting} onClick={() => void signOut()}>
-                Log out
-              </button>
-            </>
-          ) : (
-            <form className="stack" onSubmit={submit}>
-              <label className="field">
-                Email address
-                <input name="email" type="email" autoComplete="username" required />
-              </label>
-              <label className="field">
-                Password
+    <main className="access" ref={page} data-leaving={!!success}>
+      <header>
+        <Link href="/" className="row">
+          <Image alt="" priority src="/brand/karachi-emblem.png" width={44} height={44} />
+          HeatGrid Karachi
+        </Link>
+        <Splash />
+      </header>
+      <div className="scene-host" aria-hidden>
+        <Image fill priority unoptimized alt="" src="/brand/karachi-overview.webp" />
+        <Backdrop />
+      </div>
+      <section className="glass">
+        <h1>{signed ? "Your account" : "Welcome back"}</h1>
+        <p>{signed ? "Manage your HeatGrid session." : "Find water, shade and relief across Karachi."}</p>
+        {!live && !success && (
+          <Glide selected={String(preview)} className="access-tabs">
+            <button aria-pressed={!preview} onClick={() => setPreview(false)}>
+              Sign in
+            </button>
+            <button aria-pressed={preview} onClick={() => setPreview(true)}>
+              Preview roles
+            </button>
+          </Glide>
+        )}
+        {success ? (
+          <div className="access-success" role="status">
+            <div className="row">
+              <Check size={22} />
+              {success}
+            </div>
+          </div>
+        ) : session?.status === "loading" ? (
+          <DataNotice loading>Checking your session…</DataNotice>
+        ) : signed && live ? (
+          <div className="stack">
+            <Identity />
+            {session.status === "authenticated" && (
+              <Link className="btn" href={roleHomePaths[session.profile.role]}>
+                Open workspace
+              </Link>
+            )}
+            <HoldExit label="Log out" action={async () => (await live.auth.signOut()).ok} />
+          </div>
+        ) : preview && !live ? (
+          <div className="role-options">
+            {(Object.keys(routes) as Workspace[]).map((name) => {
+              const Icon = icons[name];
+              return (
+                <button
+                  key={name}
+                  aria-label={name + " preview"}
+                  className="workspace-option"
+                  onClick={() => {
+                    setWorkspace(name);
+                    go(routes[name], name + " preview");
+                  }}
+                >
+                  <Icon />
+                  <span>
+                    <strong>{name} preview</strong>
+                    <small>{descriptions[name]}</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              );
+            })}
+            <small>Sample records reset on refresh. Use fictional information only.</small>
+          </div>
+        ) : (
+          <form
+            onSubmit={submit}
+            onInvalid={(e) => setInvalid((e.target as HTMLInputElement).validationMessage)}
+            onInput={() => setInvalid("")}
+          >
+            <label>
+              <input
+                type="email"
+                placeholder=" "
+                autoComplete="username"
+                name="email"
+                required
+                readOnly={!live}
+              />
+              <span>Email address</span>
+            </label>
+            <div className="password-line">
+              <label>
                 <input
-                  id="account-password"
                   name="password"
+                  placeholder=" "
+                  id="account-password"
                   type={reveal ? "text" : "password"}
                   autoComplete="current-password"
                   required
+                  readOnly={!live}
                 />
+                <span>Password</span>
               </label>
               <button
-                className="plain reveal"
                 type="button"
+                aria-label={reveal ? "Hide password" : "Show password"}
                 aria-controls="account-password"
                 onClick={() => setReveal(!reveal)}
               >
-                {reveal ? "Hide password" : "Show password"}
+                {reveal ? <EyeOff size={19} /> : <Eye size={19} />}
               </button>
-              <button className="btn" disabled={isSubmitting}>
-                {isSubmitting ? "Signing in…" : "Sign in"}
-              </button>
-            </form>
-          )}
-          {error && (
-            <p className="feedback error" role="alert">
-              {error.message}
-            </p>
-          )}
-        </section>
-        <aside className="stack">
-          <UserPlus size={26} />
-          <h2>Citizen access</h2>
-          <p>Use the email and password issued for your HeatGrid account.</p>
-          <Link className="text-link" href="/signup">
-            Getting a citizen account
-          </Link>
-        </aside>
-      </div>
-    </>
+            </div>
+            {invalid && <p role="alert">{invalid}</p>}
+            <Tap busy={live?.auth.isSubmitting} disabled={!live}>
+              {live?.auth.isSubmitting ? "Signing in…" : "Sign in"}
+              <ArrowRight size={17} />
+            </Tap>
+            {!live && <small>Email sign-in is offline. Try a preview role or enter as a guest.</small>}
+          </form>
+        )}
+        {live?.auth.error && <p role="alert">{live.auth.error.message}</p>}
+        {!success && !signed && session?.status !== "loading" && (
+          <>
+            <Tap
+              className={live ? "outline" : "guest"}
+              disabled={live?.auth.isSubmitting}
+              onClick={() => {
+                if (!live) setWorkspace(undefined);
+                go("/", "Opening city overview");
+              }}
+            >
+              <UserRound size={17} />
+              Continue as Guest
+            </Tap>
+            <small>
+              New to HeatGrid?{" "}
+              <Link className="text-link" href="/signup">
+                Sign up
+              </Link>{" "}
+              · <Link href="/cleanups">View cleanups</Link>
+            </small>
+          </>
+        )}
+      </section>
+    </main>
   );
 }

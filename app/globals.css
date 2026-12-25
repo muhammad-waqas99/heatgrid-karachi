@@ -5,6 +5,7 @@
 @import "./dashboard.css";
 @import "./workspace.css";
 @import "./product.css";
+@import "./overview.css";
 
 @theme inline {
   --font-sans: var(--font-inter), Arial, sans-serif;

@@ -3,6 +3,8 @@
 import { Resources } from "./Charts";
 import { waterStatus, stationTotals } from "@/lib/engine/stations";
 import { WeatherCard } from "./WeatherCard";
+import { createPortal } from "react-dom";
+import { Choice, Handoff, RevealSearch } from "./OverviewControls";
 import { Metric, RecordTable, StationChart } from "./Dashboard";
 import { DataNotice } from "./DataNotice";
 import { eastCenter } from "./district";
@@ -23,7 +25,6 @@ import {
   Map,
   MapPin,
   Route,
-  Search,
   TriangleAlert,
   Umbrella,
   X,
@@ -50,6 +51,12 @@ const layers = Object.keys(icons) as Layer[];
 export function CityMap() {
   const { camps: records, events, publicReports, live, setDestination } = usePreview();
   const [filters, setFilters] = useState<Layer[]>(["Water", "Shade"]);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setHost(document.getElementById("overview-search")));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const [condition, setCondition] = useState("");
   const [sort, setSort] = useState("Recommended");
   const [query, setQuery] = useState("");
   const { camps } = stationTotals(records);
@@ -120,7 +127,9 @@ export function CityMap() {
         });
     }
   }
+  const matchingIds = new Set(camps.filter((c) => condition && status(c) === condition).map((c) => c.id));
   const results = items
+    .filter((item) => !condition || matchingIds.has(item.id))
     .filter((item) => (item.name + " " + item.area).toLowerCase().includes(query.trim().toLowerCase()))
     .sort(
       (a, b) =>
@@ -136,8 +145,9 @@ export function CityMap() {
   const issue = publicReports.find((item) => item.id === current?.id);
   const event = events.find((item) => item.id === current?.id);
 
+  useEntrance(root, "city", ".metric,.discovery,.insights > section");
   useEntrance(root, filters.join() + fresh + showList, ".result");
-  useEntrance(root, current?.id ?? "", ".details");
+
   // Live refresh can remove a place while focus is inside its detail panel.
   // Keep focus on active filters if the user is already working elsewhere.
   const selectionMissing = Boolean(selected && !current);
@@ -206,6 +216,9 @@ export function CityMap() {
   }
   useEffect(() => {
     if (!selected || showList) return;
+    root.current
+      ?.querySelector<HTMLElement>('.place-strip [aria-pressed="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
     root.current?.querySelector<HTMLElement>(".map-space")?.scrollIntoView({ block: "nearest" });
     root.current
       ?.querySelector<HTMLButtonElement>(".details [aria-label='Close details']")
@@ -220,6 +233,7 @@ export function CityMap() {
     setPicking(false);
   }
   function reset() {
+    setCondition("");
     setSort("Recommended");
     setShowList(false);
     setFilters(["Water", "Shade"]);
@@ -280,6 +294,8 @@ export function CityMap() {
       )}
       <section className="metrics" aria-label="City totals">
         <Metric
+          animated
+          loading={!dataError}
           icon={Droplet}
           tone="blue"
           label="Water stations"
@@ -287,6 +303,8 @@ export function CityMap() {
           detail={waterPoints.filter(available).length + " fresh & open"}
         />
         <Metric
+          animated
+          loading={!dataError}
           icon={Umbrella}
           tone="teal"
           label="Shade points"
@@ -294,6 +312,8 @@ export function CityMap() {
           detail={shadePoints.filter(available).length + " fresh & open"}
         />
         <Metric
+          animated
+          loading={!dataError}
           icon={TriangleAlert}
           tone="rust"
           label="Active reports"
@@ -305,6 +325,8 @@ export function CityMap() {
           detail="Verified or scheduled"
         />
         <Metric
+          animated
+          loading={!dataError}
           icon={CalendarDays}
           tone="purple"
           label="Cleanups"
@@ -348,25 +370,25 @@ export function CityMap() {
             </div>
           </div>
           <div className="map-search">
-            <label className="search">
-              <Search size={20} />
-              <input
-                type="search"
-                aria-label="Search places and areas"
-                placeholder="Search a station or area"
-                value={query}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.stopPropagation();
-                    setQuery("");
-                  }
-                }}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setSelected("");
-                }}
-              />
-            </label>
+            {host &&
+              createPortal(
+                <RevealSearch
+                  value={query}
+                  change={(v) => {
+                    setQuery(v);
+                    setSelected("");
+                  }}
+                  results={results}
+                  select={(id) => choose(id, host.querySelector("button") ?? undefined)}
+                />,
+                host,
+              )}
+            {query && (
+              <button className="query-chip" onClick={() => setQuery("")}>
+                <span>{query}</span>
+                <X size={14} />
+              </button>
+            )}
             <Locate onPoint={pick} />
             <label className="row fresh-switch">
               <input
@@ -618,9 +640,41 @@ export function CityMap() {
             )}
           </div>
         )}
+        {!showList && (
+          <Handoff kind="stations" loading={!ready && !dataError}>
+            {results.length > 0 && (
+              <div className="place-strip">
+                {results.map((item) => {
+                  const Icon = icons[item.layer];
+                  return (
+                    <button
+                      key={item.id}
+                      aria-label={"Inspect " + item.name}
+                      aria-pressed={item.id === current?.id}
+                      onClick={(e) => choose(item.id, e.currentTarget)}
+                    >
+                      <span className={"place-icon " + item.layer}>
+                        <Icon size={17} />
+                      </span>
+                      <span>
+                        <strong>{item.name}</strong>
+                        <small>
+                          {metres(distance(origin ?? eastCenter, item.point))} ·{" "}
+                          {item.detail?.split(" · ")[0] ?? item.area}
+                        </small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </Handoff>
+        )}
       </section>
       <aside className="insights">
-        <WeatherCard />
+        <Handoff kind="weather" loading={live?.data.weather.status === "loading" && !live.data.weather.data}>
+          <WeatherCard />
+        </Handoff>
         {ready ? (
           <>
             <StationChart camps={camps} />
@@ -629,28 +683,41 @@ export function CityMap() {
             </div>
           </>
         ) : (
-          <DataNotice loading={!dataError}>
-            {dataError ? "Station chart unavailable" : "Loading stations…"}
-          </DataNotice>
+          <Handoff kind="charts" loading={!dataError}>
+            <DataNotice loading={!dataError}>
+              {dataError ? "Station chart unavailable" : "Loading stations…"}
+            </DataNotice>
+          </Handoff>
         )}
       </aside>
+      {ready && camps.length > 0 && <Coverage camps={camps} origin={origin} />}
       <section className="directory panel">
         <div className="row between wrap">
           <h2 tabIndex={-1} aria-live="polite">
             <Count value={results.length} /> nearby {results.length === 1 ? "place" : "places"}
           </h2>
-          <label className="sort-row">
-            Sort by{" "}
-            <select value={sort} onChange={(e) => setSort(e.target.value)}>
-              <option>Recommended</option>
-              <option>Name</option>
-              <option>Distance</option>
-            </select>
-          </label>
+          <Choice
+            id="place-status"
+            label="Status"
+            value={condition || "All places"}
+            options={Array.from(
+              new Set(["All places", ...camps.map(status), ...(condition ? [condition] : [])]),
+            )}
+            update={(v) => setCondition(v === "All places" ? "" : v)}
+          />
+          <Choice
+            id="place-sort"
+            label="Sort by"
+            value={sort}
+            options={["Recommended", "Name", "Distance"]}
+            update={setSort}
+          />
           <small>Straight-line from {origin ? "your pin" : "PECHS"} · Fresh checks under 30 min</small>
         </div>
         {live && !results.length && live.data.relief.status === "loading" && (
-          <p role="status">Loading relief stations…</p>
+          <Handoff loading kind="stations">
+            {null}
+          </Handoff>
         )}
         {!results.length && live?.data.relief.status !== "loading" && (
           <p role="status" className="row wrap">
@@ -721,5 +788,72 @@ export function CityMap() {
         )}
       </section>
     </div>
+  );
+}
+
+function Coverage({ camps, origin }: { camps: ReturnType<typeof stationTotals>["camps"]; origin?: Point }) {
+  const [km, setKm] = useState(6);
+  const series = Array.from({ length: 7 }, (_, i) => {
+    const within = camps.filter((c) => distance(origin ?? eastCenter, c.point) <= ((i * km) / 6) * 1000);
+    return {
+      range: (i * km) / 6,
+      water: within.filter((c) => c.water).length,
+      shade: within.filter((c) => c.shade).length,
+    };
+  });
+  const max = Math.max(1, ...series.flatMap((s) => [s.water, s.shade]));
+  return (
+    <section className="panel coverage">
+      <div className="row wrap between">
+        <h2>Station coverage</h2>
+        <Glide selected={String(km)}>
+          {[6, 12].map((k) => (
+            <button key={k} aria-pressed={km === k} onClick={() => setKm(k)}>
+              {k} km
+            </button>
+          ))}
+        </Glide>
+      </div>
+      <small>Stations within each radius of {origin ? "your pin" : "PECHS"} · All check times</small>
+      <div className="plot" key={km}>
+        <svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden>
+          {(["water", "shade"] as const).map((key) => {
+            const points = series.map((s, i) => i * 100 + "," + (98 - (94 * s[key]) / max)).join(" ");
+            return (
+              <g key={key} color={key === "water" ? "var(--chart-blue)" : "var(--chart-teal)"}>
+                {key === "water" && (
+                  <polygon points={"0,100 " + points + " 600,100"} fill="currentColor" opacity=".12" />
+                )}
+                <polyline
+                  pathLength="1"
+                  points={points}
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  vectorEffect="non-scaling-stroke"
+                  fill="none"
+                />
+              </g>
+            );
+          })}
+        </svg>
+        {series.map((s, i) => (
+          <div
+            key={i}
+            style={{ left: (i * 100) / 6 + "%" }}
+            tabIndex={0}
+            aria-label={s.range + " km, " + s.water + " water, " + s.shade + " shade"}
+          >
+            <small>{s.range} km</small>
+            <span>
+              {s.water} water · {s.shade} shade
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="row">
+        <strong>{series[6].water} water</strong>
+        <strong>{series[6].shade} shade</strong> within {km} km
+      </div>
+    </section>
   );
 }

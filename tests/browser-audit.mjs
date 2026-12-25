@@ -84,6 +84,7 @@ try {
     await button("View list (" + n + ")").waitFor();
   };
   await count(12);
+  await button("Search stations").click();
   await query.fill("Saddar");
   await count(2);
   await query.fill("z".repeat(180));
@@ -231,6 +232,34 @@ try {
   await page.keyboard.press("Escape");
   assert(await page.locator(".event-tile").first().isVisible());
   console.log("Admin filters, report cancellation, trip swaps and cleanup search passed");
+  await open("/login");
+  await button("Show password").click();
+  assert.equal(await page.locator("#account-password").getAttribute("type"), "text");
+  await button("Hide password").click();
+  await button("Preview roles").click();
+  await button("Citizen preview").waitFor();
+  await button("Continue as Guest").click();
+  await page.waitForURL(url.origin + "/");
+  await button("Search stations").click();
+  await page.keyboard.type("Saddar");
+  await count(2);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.locator(".details h2").filter({ hasText: "Saddar" }).waitFor();
+  await button("Close details").click();
+  await button("Reset").click();
+  await button("Status All places").click();
+  await button("Closed").click();
+  await count(1);
+  await button("Reset").click();
+  await button("12 km").click();
+  assert.equal(await button("12 km").getAttribute("aria-pressed"), "true");
+  await page.locator(".place-strip button").first().click();
+  assert.equal(
+    await page.locator(".details h2").textContent(),
+    await page.locator('.place-strip [aria-pressed="true"] strong').textContent(),
+  );
+  console.log("Login, guest access, keyboard search, station selection and coverage passed");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

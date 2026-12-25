@@ -1,5 +1,5 @@
 "use client";
-import {CustomSelect} from "./CustomSelect";
+import { CustomSelect } from "./CustomSelect";
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -99,28 +99,30 @@ export function ReportForm() {
             onPin={pick}
             onPinMove={(_, point) => pick(point)}
           />
-          <Locate onPoint={pick} />
-          <label className="field">
-            Choose a nearby landmark
-            <CustomSelect
-              defaultValue=""
-              onChange={(e) => {
-                const camp = camps.find((item) => item.id === e.target.value);
-                if (camp) {
-                  pick(camp.point, camp.id);
-                  setArea(camp.name);
-                }
-                e.target.value = "";
-              }}
-            >
-              <option value="">Select a place</option>
-              {camps.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </CustomSelect>
-          </label>
+          <div className="report-location">
+            <Locate onPoint={pick} />
+            <label className="field">
+              Choose a nearby landmark
+              <CustomSelect
+                defaultValue=""
+                onChange={(e) => {
+                  const camp = camps.find((item) => item.id === e.target.value);
+                  if (camp) {
+                    pick(camp.point, camp.id);
+                    setArea(camp.name);
+                  }
+                  e.target.value = "";
+                }}
+              >
+                <option value="">Select a place</option>
+                {camps.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </CustomSelect>
+            </label>
+          </div>
           <small className="pin-readout" role="status">
             {pin
               ? `Private pin · ${pin[0].toFixed(6)}, ${pin[1].toFixed(6)}`
@@ -179,22 +181,24 @@ export function ReportForm() {
               />
             </label>
           )}
-          <label className="field">
-            Category
-            <CustomSelect name="category">
-              {categories.map((category) => (
-                <option key={category}>{category}</option>
-              ))}
-            </CustomSelect>
-          </label>
-          <label className="field">
-            Severity as you see it
-            <CustomSelect name="severity" defaultValue="Medium">
-              <option>Low</option>
-              <option>Medium</option>
-              <option>High</option>
-            </CustomSelect>
-          </label>
+          <div className="issue-fields">
+            <label className="field">
+              Category
+              <CustomSelect name="category">
+                {categories.map((category) => (
+                  <option key={category}>{category}</option>
+                ))}
+              </CustomSelect>
+            </label>
+            <label className="field">
+              Severity as you see it
+              <CustomSelect name="severity" defaultValue="Medium">
+                <option>Low</option>
+                <option>Medium</option>
+                <option>High</option>
+              </CustomSelect>
+            </label>
+          </div>
           <label className="field">
             Description
             <textarea name="description" maxLength={500} required placeholder="What needs attention here?" />

@@ -1,5 +1,5 @@
 "use client";
-import {CustomSelect} from "./CustomSelect";
+import { CustomSelect } from "./CustomSelect";
 
 import { setParticipation } from "@/lib/city";
 import { getCleanupRelief } from "@/lib/engine/cleanupRelief";
@@ -9,7 +9,9 @@ import { SearchBox } from "./Controls";
 import { WeatherCard } from "./WeatherCard";
 import { Capacity, Analytics, CitizenCharts } from "./Charts";
 import Link from "next/link";
-import { CalendarDays, MapPin } from "lucide-react";
+import { Glide, useEntrance } from "./Motion";
+import { Handoff, Tally } from "./OverviewControls";
+import { Users, ChevronDown, ArrowUpRight, CalendarDays, MapPin } from "lucide-react";
 import { useRef, useEffect, useState } from "react";
 import { usePreview, type LiveWorkspace } from "./demo/Preview";
 import {
@@ -80,70 +82,307 @@ function EventRow({ event }: { event: Cleanup }) {
   );
 }
 
+function Registration({ event }: { event: Cleanup }) {
+  const { setEvents, workspace, setWorkspace, clock, live } = usePreview(),
+    id = event.id;
+  const mutation = useMutation();
+  const [now, setNow] = useState(clock);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const timer = setInterval(update, 10000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const open = now && event.status === "Scheduled" && Date.parse(event.start) > now;
+  async function toggle() {
+    if (workspace !== "Citizen" || !event) return;
+    if (live) {
+      await mutation.run(
+        () => setParticipation({ eventId: id, action: event.joined ? "leave" : "join" }),
+        live.refresh,
+        event.joined ? "You withdrew from this cleanup." : "Your place is reserved.",
+      );
+      return;
+    }
+    setEvents((previous) =>
+      previous.map((item) => {
+        if (
+          item.id !== id ||
+          item.status !== "Scheduled" ||
+          Date.parse(item.start) <= Date.now() ||
+          (!item.joined && item.count >= item.capacity)
+        )
+          return item;
+        return { ...item, joined: !item.joined, count: item.count + (item.joined ? -1 : 1) };
+      }),
+    );
+  }
+
+  return (
+    <>
+      {open &&
+        (workspace === "Citizen" ? (
+          event.joined || event.count < event.capacity ? (
+            event.joined ? (
+              <Withdraw
+                key={id}
+                disabled={mutation.pending || (!!live && live.data.ownActivity?.status !== "ready")}
+                submit={toggle}
+              />
+            ) : (
+              <button
+                className="btn"
+                onClick={toggle}
+                disabled={mutation.pending || (!!live && live.data.ownActivity?.status !== "ready")}
+              >
+                {event.joined ? "Withdraw from cleanup" : "Join cleanup"}
+              </button>
+            )
+          ) : (
+            <p>Event full</p>
+          )
+        ) : live ? (
+          live.auth.session.status === "guest" ? (
+            <Link className="btn" href={"/login?next=" + encodeURIComponent("/cleanups/" + id)}>
+              Sign in to join
+            </Link>
+          ) : (
+            <small>Cleanup registration is available to citizen accounts.</small>
+          )
+        ) : (
+          <button className="btn" onClick={() => setWorkspace("Citizen")}>
+            Open citizen preview to join
+          </button>
+        ))}
+      {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
+    </>
+  );
+}
+
 export function EventList() {
   const { events, camps, clock, live } = usePreview();
-  const [upcoming, setUpcoming] = useState(true);
-  const [origin, setOrigin] = useState<Point>();
-  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState("Upcoming"),
+    [query, setQuery] = useState(""),
+    [selected, setSelected] = useState(""),
+    [origin, setOrigin] = useState<Point>(),
+    [expanded, setExpanded] = useState(false);
+  const board = useRef<HTMLDivElement>(null),
+    map = useRef<HTMLDivElement>(null);
+  const upcoming = events.filter((e) => e.status === "Scheduled");
   const filtered = events
+    .filter((e) => tab === "All" || e.status === (tab === "Upcoming" ? "Scheduled" : "Completed"))
     .filter((e) => (e.name + " " + e.area).toLowerCase().includes(query.trim().toLowerCase()))
-    .filter((event) => !upcoming || event.status === "Scheduled")
     .sort(
       (a, b) =>
         Number(b.status === "Scheduled") - Number(a.status === "Scheduled") ||
         (origin ? distance(origin, a.point) - distance(origin, b.point) : 0) ||
-        Date.parse(a.start) - Date.parse(b.start),
+        (tab === "Completed" ? -1 : 1) * (Date.parse(a.start) - Date.parse(b.start)),
     );
+  const event = filtered.find((e) => e.id === selected) ?? filtered[0];
+  const loading = live?.data.publicLayers.status === "loading" && !events.length;
+  useEntrance(board, tab, ".event-tile");
+  useEntrance(board, event?.id ?? "none", ".cleanup-detail");
+  function select(id: string, marker = false) {
+    setSelected(id);
+    setExpanded(true);
+    if (marker) {
+      const el = board.current?.querySelector<HTMLElement>('[data-event="' + CSS.escape(id) + '"]');
+      if (el && matchMedia("(min-width:761px)").matches)
+        el.parentElement?.scrollTo({
+          top: el.offsetTop,
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        });
+    } else if (matchMedia("(max-width:760px)").matches)
+      map.current?.scrollIntoView({
+        block: "start",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+  }
   return (
-    <>
-      <ScreenHeading section="Community Action" title="Community cleanups" />
-      <div className="split event-list">
-        <section>
-          <SearchBox label="Search cleanups by area or name" value={query} onChange={setQuery} />
-          <div className="row wrap mb-4">
-            <Locate onPoint={setOrigin} />
-            {origin && (
+    <div className="cleanup-hub">
+      <div className="row between wrap">
+        <h1>Community cleanups</h1>
+        <Link className="btn" href="/reports/new">
+          Report an issue <ArrowUpRight size={16} />
+        </Link>
+      </div>
+      <Handoff loading={loading} kind="stations">
+        <div className="cleanup-stats">
+          {[
+            { label: "Upcoming", n: upcoming.length, Icon: CalendarDays },
+            {
+              label: "Open spots",
+              n: upcoming
+                .filter((e) => Date.parse(e.start) > clock)
+                .reduce((n, e) => n + Math.max(0, e.capacity - e.count), 0),
+              Icon: Users,
+            },
+            { label: "Completed", n: events.filter((e) => e.status === "Completed").length, Icon: MapPin },
+          ].map(({ label, n, Icon }) => (
+            <div className="panel" key={label}>
+              <Icon size={20} />
+              <strong>
+                <Tally value={n} />
+              </strong>
+              <small>{label}</small>
+            </div>
+          ))}
+        </div>
+      </Handoff>
+      {live?.data.publicLayers.error && (
+        <DataNotice error retry={() => void live.refresh()}>
+          {live.data.publicLayers.error.message}
+        </DataNotice>
+      )}
+      <div className="cleanup-board" ref={board}>
+        <section className="panel event-browser">
+          <SearchBox
+            label="Search cleanups by area or name"
+            value={query}
+            onChange={(q) => {
+              setQuery(q);
+              setSelected("");
+              setExpanded(false);
+            }}
+          />
+          <Glide selected={tab}>
+            {["Upcoming", "Completed", "All"].map((value) => (
+              <button
+                key={value}
+                aria-pressed={tab === value}
+                onClick={() => {
+                  setTab(value);
+                  setSelected("");
+                  setExpanded(false);
+                }}
+              >
+                {value}
+              </button>
+            ))}
+          </Glide>
+          <div className="row between wrap">
+            <small role="status">
+              {filtered.length} {filtered.length === 1 ? "event" : "events"}
+            </small>
+            {origin ? (
               <button className="plain" onClick={() => setOrigin(undefined)}>
                 Clear nearest sort
               </button>
+            ) : (
+              <Locate onPoint={setOrigin} />
             )}
           </div>
-          <label className="row mb-4">
-            <input type="checkbox" checked={upcoming} onChange={(e) => setUpcoming(e.target.checked)} />
-            Scheduled events only
-          </label>
-          {!filtered.length && (!live || live.data.publicLayers.status === "ready") && (
-            <p>
-              {query
-                ? "No matching cleanups."
-                : upcoming
-                  ? "No scheduled cleanups."
-                  : "No published cleanups."}
-            </p>
-          )}
-          {filtered.map((event) => (
-            <div key={event.id} className="mb-4">
-              <EventRow event={event} />
-              {origin && <p>{metres(distance(origin, event.point))} away</p>}
-              <small>
-                {getNearbyCamps(event, camps, clock, live).length > 0
-                  ? "Relief within 1 km"
-                  : "No confirmed nearby point"}
-              </small>
-            </div>
-          ))}
+          <div className="event-scroll">
+            <Handoff loading={loading} kind="stations">
+              {!filtered.length && (
+                <p role="status">
+                  {query ? "No matching cleanups." : "No " + tab.toLowerCase() + " events to display."}
+                </p>
+              )}
+              {filtered.map((e) => (
+                <button
+                  key={e.id}
+                  className="event-tile"
+                  aria-pressed={event?.id === e.id}
+                  data-event={e.id}
+                  onClick={() => select(e.id)}
+                >
+                  <span className="event-date" aria-hidden>
+                    <strong>
+                      {new Date(e.start).toLocaleDateString("en-GB", {
+                        day: "2-digit",
+                        timeZone: "Asia/Karachi",
+                      })}
+                    </strong>
+                    {new Date(e.start).toLocaleDateString("en-GB", {
+                      month: "short",
+                      timeZone: "Asia/Karachi",
+                    })}
+                  </span>
+                  <span className="cleanup-status">
+                    {e.status}
+                    {e.isDemo ? " · Demo" : ""}
+                  </span>
+                  <strong>{e.name}</strong>
+                  <small>{stamp(e.start)}</small>
+                  <small>
+                    {e.area}
+                    {origin && " · " + metres(distance(origin, e.point)) + " away"}
+                  </small>
+                  <span className="row">
+                    <Users size={14} />
+                    {e.count} / {e.capacity} joined
+                    {e.status === "Scheduled" && " · " + Math.max(0, e.capacity - e.count) + " left"}
+                  </span>
+                  {e.capacity > 0 && (
+                    <progress max={e.capacity} value={e.count} aria-label="Volunteer places filled" />
+                  )}
+                  <small>
+                    {getNearbyCamps(e, camps, clock, live).length
+                      ? "Relief within 1 km"
+                      : "No confirmed nearby point"}
+                  </small>
+                </button>
+              ))}
+            </Handoff>
+          </div>
+          <small className="organize">
+            To organize a cleanup, report a waste hotspot for a coordinator to review.
+          </small>
         </section>
-        <div className="stack">
-          <Weather />
-          <Analytics tab="Cleanups" cleanups={filtered} />
-          <h2>Organizing a cleanup</h2>
-          <p>Report a waste hotspot so a coordinator can review it and schedule a community event.</p>
-          <Link className="btn" href="/reports/new">
-            Report an issue
-          </Link>
-        </div>
+        <section className="panel event-context" ref={map}>
+          <div className="event-map">
+            <MapLoader
+              citywide
+              fitEvents
+              items={filtered.map((e) => ({ ...e, layer: "Cleanups" as const, detail: e.status }))}
+              focus={event?.point}
+              selected={event?.id}
+              onSelect={(id) => select(id, true)}
+            />
+          </div>
+          {event && (
+            <div className="cleanup-detail" data-open={expanded}>
+              <button
+                className="sheet-handle"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
+              >
+                Event details <ChevronDown size={18} />
+              </button>
+              <div className="row between wrap">
+                <h2>{event.name}</h2>
+                <span className="cleanup-status">{event.status}</span>
+              </div>
+              <small>
+                {event.area} · {stamp(event.start)} – {stamp(event.end)}
+              </small>
+              <div className="sheet-body">
+                <p>{event.summary}</p>
+                <div className="row">
+                  <Users size={16} />
+                  {event.count} of {event.capacity} joined
+                </div>
+                <div className="row wrap">
+                  <Registration event={event} key={event.id} />
+                  <Link className="plain row" href={"/cleanups/" + event.id}>
+                    Full details <ArrowUpRight size={15} />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
-    </>
+      <div className="cleanup-extras">
+        <Weather />
+        <details className="panel">
+          <summary>Participation overview</summary>
+          <Analytics tab="Cleanups" cleanups={filtered} />
+        </details>
+      </div>
+    </div>
   );
 }
 
@@ -314,44 +553,12 @@ function Withdraw({ disabled, submit }: { disabled: boolean; submit: () => Promi
 }
 
 export function EventDetails({ id }: { id: string }) {
-  const { events, setEvents, camps, clock, workspace, setWorkspace, live } = usePreview();
+  const { events, camps, clock, workspace, live } = usePreview();
   const event = events.find((item) => item.id === id);
-  const mutation = useMutation();
-  const [now, setNow] = useState(clock);
-  useEffect(() => {
-    const update = () => setNow(Date.now());
-    update();
-    const timer = setInterval(update, 10000);
-    return () => clearInterval(timer);
-  }, []);
   if (!event && live?.data.publicLayers.status === "loading")
     return <DataNotice loading>Loading cleanup…</DataNotice>;
   if (!event) return <Missing title="Cleanup unavailable" />;
   const nearby = getNearbyCamps(event, camps, clock, live);
-  const open = now && event.status === "Scheduled" && Date.parse(event.start) > now;
-  async function toggle() {
-    if (workspace !== "Citizen" || !event) return;
-    if (live) {
-      await mutation.run(
-        () => setParticipation({ eventId: id, action: event.joined ? "leave" : "join" }),
-        live.refresh,
-        event.joined ? "You withdrew from this cleanup." : "Your place is reserved.",
-      );
-      return;
-    }
-    setEvents((previous) =>
-      previous.map((item) => {
-        if (
-          item.id !== id ||
-          item.status !== "Scheduled" ||
-          Date.parse(item.start) <= Date.now() ||
-          (!item.joined && item.count >= item.capacity)
-        )
-          return item;
-        return { ...item, joined: !item.joined, count: item.count + (item.joined ? -1 : 1) };
-      }),
-    );
-  }
   return (
     <>
       <ScreenHeading section="Community Action" title={event.name} />
@@ -369,43 +576,7 @@ export function EventDetails({ id }: { id: string }) {
           </p>
           <Capacity event={event} />
           {event.summary && <p>{event.summary}</p>}
-          {open &&
-            (workspace === "Citizen" ? (
-              event.joined || event.count < event.capacity ? (
-                event.joined ? (
-                  <Withdraw
-                    key={id}
-                    disabled={mutation.pending || (!!live && live.data.ownActivity?.status !== "ready")}
-                    submit={toggle}
-                  />
-                ) : (
-                  <button
-                    className="btn"
-                    onClick={toggle}
-                    disabled={mutation.pending || (!!live && live.data.ownActivity?.status !== "ready")}
-                  >
-                    {event.joined ? "Withdraw from cleanup" : "Join cleanup"}
-                  </button>
-                )
-              ) : (
-                <p>Event full</p>
-              )
-            ) : live ? (
-              live.auth.session.status === "guest" ? (
-                <Link className="btn" href={"/login?next=" + encodeURIComponent("/cleanups/" + id)}>
-                  Sign in to join
-                </Link>
-              ) : (
-                <small>Cleanup registration is available to citizen accounts.</small>
-              )
-            ) : (
-              <button className="btn" onClick={() => setWorkspace("Citizen")}>
-                Open citizen preview to join
-              </button>
-            ))}
-          {mutation.message && (
-            <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
-          )}
+          <Registration key={event.id} event={event} />
           <Link className="text-link" href={"/reports/" + event.report}>
             View linked report
           </Link>

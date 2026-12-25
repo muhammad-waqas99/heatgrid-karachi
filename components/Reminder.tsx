@@ -102,7 +102,7 @@ export function ReminderProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function ReminderMenu() {
+export function ReminderMenu({ sidebar = false }: { sidebar?: boolean } = {}) {
   const { seconds, due } = useReminder(),
     [open, setOpen] = useState(false),
     [custom, setCustom] = useState(false);
@@ -132,7 +132,7 @@ export function ReminderMenu() {
   return (
     <div
       ref={root}
-      className="break-menu"
+      className={sidebar ? "break-menu rail-water" : "break-menu"}
       onKeyDown={(e) => {
         if (e.key === "Escape") close();
       }}
@@ -146,13 +146,14 @@ export function ReminderMenu() {
       <button
         ref={trigger}
         className="break-icon"
-        aria-label="Water break reminder"
+        aria-label={sidebar ? "Water Reminder" : "Water break reminder"}
         title="Water break reminder"
         aria-expanded={open}
         data-enabled={!!seconds}
         onClick={() => setOpen(!open)}
       >
         <Droplet size={19} />
+        {sidebar && <span>Water Reminder</span>}
       </button>
       {open && (
         <OriginMenu id="break-settings" anchor={trigger}>

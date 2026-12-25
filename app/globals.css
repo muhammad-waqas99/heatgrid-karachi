@@ -7,6 +7,7 @@
 @import "./product.css";
 @import "./overview.css";
 @import "./journey.css";
+@import "./fieldwork.css";
 
 @theme inline {
   --font-sans: var(--font-inter), Arial, sans-serif;

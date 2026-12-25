@@ -1,4 +1,5 @@
 "use client";
+import { gsap } from "gsap";
 
 import L from "leaflet";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -118,6 +119,7 @@ export default function ReliefMap({
   route,
   stop,
   journey,
+  fitEvents,
   onSelect,
   cells,
   onPin,
@@ -132,6 +134,13 @@ export default function ReliefMap({
   const [tileStatus, setTileStatus] = useState("");
   const [attempt, setAttempt] = useState(0);
   const refitRoute = useEffectEvent(() => {
+    if (fitEvents && items.length) {
+      instance.current?.fitBounds(
+        items.map((i) => i.point),
+        { paddingTopLeft: [62, 72], paddingBottomRight: [68, 46], maxZoom: 15, animate: false },
+      );
+      return;
+    }
     if (route?.length && route.every(inKarachi))
       instance.current?.fitBounds([...route, ...(pins ?? [])], { padding: [38, 40], animate: false });
   });
@@ -285,6 +294,7 @@ export default function ReliefMap({
   const drawRoute = useEffectEvent(() => {
     const map = instance.current;
     if (!map) return;
+    const drawings: gsap.core.Tween[] = [];
     const group = L.layerGroup().addTo(map);
     if (route?.length && route.every(inKarachi)) {
       const style = { smoothFactor: 0, interactive: false };
@@ -296,12 +306,17 @@ export default function ReliefMap({
         const path = line.getElement();
         if (journey && path && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
           path.setAttribute("pathLength", "1");
-          path.animate(
-            [
+          drawings.push(
+            gsap.fromTo(
+              path,
               { strokeDasharray: "1 1", strokeDashoffset: 1 },
-              { strokeDasharray: "1 1", strokeDashoffset: 0 },
-            ],
-            { duration: 1300, easing: "ease-in-out" },
+              {
+                strokeDashoffset: 0,
+                duration: 1.3,
+                ease: "power1.inOut",
+                clearProps: "strokeDasharray,strokeDashoffset",
+              },
+            ),
           );
         }
       }
@@ -356,6 +371,7 @@ export default function ReliefMap({
       });
     });
     return () => {
+      drawings.forEach((t) => t.kill());
       group.remove();
     };
   });
@@ -365,6 +381,10 @@ export default function ReliefMap({
     const map = instance.current;
     if (!map) return;
     map.invalidateSize({ animate: false });
+    if (fitEvents && items.length) {
+      refitRoute();
+      return;
+    }
     if (route?.length && route.every(inKarachi))
       map.fitBounds([...route, ...(pins ?? [])], {
         paddingTopLeft: [40, 60],
@@ -387,10 +407,14 @@ export default function ReliefMap({
       map.setView(eastCenter, eastZoom(map.getSize().x), { animate: false });
     }
   });
+  const eventsKey = fitEvents ? items.map((x) => x.point.join()).join("|") : "";
   const journeyPins = journey ? pinKey : "";
   const focusKey = focus?.join();
 
-  useEffect(() => setViewport(), [citywide, east, focusKey, route, selected, recenter, journey, journeyPins]);
+  useEffect(
+    () => setViewport(),
+    [citywide, east, focusKey, route, selected, recenter, journey, journeyPins, eventsKey],
+  );
 
   return (
     <div className="map-frame">

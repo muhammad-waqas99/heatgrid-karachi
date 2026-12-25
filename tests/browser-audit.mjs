@@ -56,7 +56,7 @@ try {
     /Current start/,
   );
   const labels = await page
-    .locator(".station-option button")
+    .locator('.station-option button[aria-label^="Use as destination"]')
     .evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
   assert(
     labels.length > 1 &&
@@ -83,9 +83,20 @@ try {
     await button("Select This Station").click();
     await page.locator(".water-waypoint").waitFor();
     assert.equal(await button("Destination landmark").innerText(), b);
-    await button("Remove stop").click();
+    await page.locator(".stop-card").getByRole("button", { name: "Remove stop" }).click();
     assert.equal(await page.locator(".water-waypoint").count(), 0);
     if (mode === "Road") assert.notEqual(await line.getAttribute("d"), route);
+    const a = await landmark.innerText();
+    for (const name of ["Mazar Gate Camp", "Frere Hall Camp"]) {
+      await button("Add to route — " + name).click();
+      await button("Remove from route — " + name).waitFor();
+      assert.equal(await page.locator(".water-waypoint").count(), 1);
+      assert.equal(await landmark.innerText(), a);
+      assert.equal(await button("Destination landmark").innerText(), b);
+      assert.match(await page.locator(".trip-summary").innerText(), new RegExp(name));
+    }
+    await button("Remove from route — Frere Hall Camp").click();
+    assert.equal(await page.locator(".water-waypoint").count(), 0);
   }
   console.log("HG-01/04/05/07/14/15 trip guards, route and labels passed");
   await open("/");

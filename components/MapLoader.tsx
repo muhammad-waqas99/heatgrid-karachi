@@ -23,6 +23,7 @@ export interface MapProps {
   route?: Point[];
   stop?:Point;
   journey?:boolean;
+  fitEvents?: boolean;
   onSelect?: (id: string) => void;
   onPin?: (point: Point) => void;
   onPinMove?: (index: number, point: Point) => void;

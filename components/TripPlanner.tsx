@@ -13,17 +13,19 @@ import {
   Check,
   X,
   Bike,
+  Sun,
 } from "lucide-react";
 import { SearchBox } from "./Controls";
 import { SearchableCombobox } from "./CustomSelect";
 import { waterStatus } from "@/lib/engine/stations";
 import { Glide, useEntrance } from "./Motion";
-import { useMemo, useRef, useState, useEffect } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import { getTripRoute } from "@/lib/routing";
 import type { RouteResponse, LngLat } from "@/lib/types";
 import { usePreview } from "./demo/Preview";
 import { checkLabel, distance, inKarachi, metres, type Point, type Station } from "./demo/fixtures";
-import { Locate, Weather } from "./Shared";
+import Link from "next/link";
+import { Locate } from "./Shared";
 import { MapLoader } from "./MapLoader";
 import { developmentSampleRoadTrip, developmentSampleTrip } from "@/lib/fixtures/development";
 import { saddarVia } from "@/lib/fixtures/saddarVia";
@@ -52,7 +54,7 @@ function viaOffset(c: Station, route: RouteResponse) {
 }
 
 export function TripPlanner({ routingConfigured }: { routingConfigured: boolean }) {
-  const { destination, camps, weather, live } = usePreview();
+  const { destination, camps, weather, clock, live } = usePreview();
   const [from, setFrom] = useState<Point>(),
     [endpoint, setTo] = useState(destination?.point),
     [stationId, setStationId] = useState(destination?.id);
@@ -67,6 +69,9 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
     [chosen, setChosen] = useState(""),
     [preview, setPreview] = useState(true),
     [turn, setTurn] = useState(0);
+  const age = weather?.modelTime ? Math.floor((clock - Date.parse(weather.modelTime)) / 60000) : null;
+  const currentWeather = weather && !weather.isStale && age !== null && age >= 0 && age <= 30;
+  const [manual, setManual] = useState<Detour>();
   const [selecting, setSelecting] = useState("");
   const request = useRef(0),
     results = useRef<HTMLElement>(null),
@@ -82,8 +87,17 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
     const camp = camps.find((c) => c.id === d.id);
     return camp && eligible(camp) && same(camp.point, d.point) ? [{ ...d, camp }] : [];
   });
-  const active = trips.find((t) => t.id === chosen) ?? (preview ? trips[0] : undefined);
-  const route = plan?.detours.find((d) => d.id === active?.id)?.route ?? base;
+  const latest = useRef(camps);
+  useLayoutEffect(() => {
+    latest.current = camps;
+  }, [camps]);
+  const selectedCamp = camps.find((c) => c.id === manual?.id && eligible(c) && same(c.point, manual.point));
+  const active =
+    base && manual && selectedCamp ? { ...manual, camp: selectedCamp } : preview ? trips[0] : undefined;
+  const route =
+    base && selectedCamp && manual
+      ? manual.route
+      : (plan?.detours.find((d) => d.id === active?.id)?.route ?? base);
   const line = useMemo(() => route?.geometry.coordinates.map(ll), [route]);
   const pins = [from, to].filter((p): p is Point => !!p);
   const all =
@@ -113,6 +127,7 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
     request.current++;
     setSelecting("");
     setPlan(undefined);
+    setManual(undefined);
     setBusy(false);
     setSearch("");
     setChosen("");
@@ -241,25 +256,59 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
     );
   }
   async function showRoute(id: string) {
-    if (!base || !from || !to) return;
+    if (!from || !to) return notify("Choose a start and destination first.", "info");
+    if (!base) return notify("Routing unavailable. Load the sample trip to try a water stop.", "warning");
     const token = ++request.current;
     setSelecting("");
-    if (id && base.source !== "demo") {
-      const stop = trips.find((t) => t.id === id);
-      if (!stop) return;
+    if (id) {
+      const camp = camps.find((c) => c.id === id);
+      if (!camp || !eligible(camp) || same(camp.point, from) || same(camp.point, to) || chosen === id)
+        return notify("Choose a different available water station.", "warning");
       setSelecting(id);
-      const result = await getTripRoute({ from: xy(from), to: xy(to), mode, via: xy(stop.point) });
+      let via: RouteResponse | undefined;
+      if (base.source === "demo") {
+        // Only use OSRM recordings for the fixed sample pins and matching demo station coordinates.
+        via = trips.find((t) => t.id === id)?.route;
+        if (!via && (!live || camp.record?.isDemo)) {
+          try {
+            const cache = (await import("@/lib/fixtures/saddarStops.json")).default[mode];
+            const entry = cache[xy(camp.point).join() as keyof typeof cache];
+            if (entry)
+              via = {
+                ...base,
+                ...entry,
+                geometry: {
+                  type: "LineString",
+                  coordinates: entry.geometry.coordinates.map(([x, y]): LngLat => [x, y]),
+                },
+              };
+          } catch {
+            /* unavailable offline */
+          }
+        }
+      } else {
+        const result = await getTripRoute({ from: xy(from), to: xy(to), mode, via: xy(camp.point) });
+        if (result.ok) via = result.data;
+      }
       if (token !== request.current) return;
       setSelecting("");
-      if (!result.ok || viaOffset(stop.camp, result.data) > 100) {
-        notify("Unable to confirm the water stop. Your previous route is unchanged.", "error");
+      const fresh = latest.current.find((c) => c.id === id);
+      if (
+        !fresh ||
+        !eligible(fresh) ||
+        !same(camp.point, fresh.point) ||
+        !via ||
+        viaOffset(camp, via) > 100
+      ) {
+        notify("No verified route to this stop. Your previous route is unchanged.", "warning");
         return;
       }
-      const revised = { id, point: stop.point, route: result.data, ...compareDetour(base, result.data) };
+      const revised = { id, point: camp.point, route: via, ...compareDetour(base, via) };
+      setManual(revised);
       setPlan((prev) =>
         prev ? { ...prev, detours: rankDetours(prev.detours.map((d) => (d.id === id ? revised : d))) } : prev,
       );
-    }
+    } else setManual(undefined);
     setChosen(id);
     setPreview(false);
     setFit((v) => v + 1);
@@ -273,6 +322,34 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
     );
     map.current?.scrollIntoView({ behavior: flow(), block: "center" });
   }
+  function actions(c: Station) {
+    const selected = active?.id === c.id && chosen === c.id;
+    return (
+      <div className="water-actions">
+        <button
+          className="plain"
+          disabled={same(c.point, from) || same(c.point, to)}
+          aria-label={"Use as destination — " + c.name}
+          onClick={() => {
+            pick(c.point, "Destination");
+            map.current?.scrollIntoView({ block: "center", behavior: flow() });
+          }}
+        >
+          Set as B
+        </button>
+        <Tap
+          className="outline"
+          busy={selecting === c.id}
+          disabled={!!selecting || !from || !to || same(c.point, from) || same(c.point, to)}
+          aria-label={(selected ? "Remove from route — " : "Add to route — ") + c.name}
+          onClick={() => showRoute(selected ? "" : c.id)}
+        >
+          {selected ? "Remove stop" : "Add to Route"}
+        </Tap>
+      </div>
+    );
+  }
+  const nearest = available.filter((x) => !same(x.camp.point, anchor) && !same(x.camp.point, to)).slice(0, 3);
   return (
     <div className="journey">
       <div className="journey-title row between wrap">
@@ -282,6 +359,24 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
           Load sample trip
         </button>
       </div>
+      <Link href="/safety" className="weather-strip">
+        <Sun size={20} />
+        <strong>Karachi {weather?.tempC != null ? weather.tempC + "°C" : "· Weather unavailable"}</strong>
+        {weather?.feelsC != null && <span>Feels like {weather.feelsC}°C</span>}
+        {weather && (
+          <small>
+            {weather.source === "demo" ? "Sample" : "Open-Meteo"} ·{" "}
+            {currentWeather ? age + " min ago" : "Out of date"}
+          </small>
+        )}
+        {currentWeather && weather.band && <b>{weather.band.replaceAll("_", " ")}</b>}
+        <small>
+          {currentWeather && ["danger", "extreme_danger"].includes(weather.band ?? "")
+            ? "Consider rescheduling strenuous activity. "
+            : ""}
+          Carry water and take breaks in shade.
+        </small>
+      </Link>
       <div className="journey-top">
         <section className="panel directions">
           <div className="row between">
@@ -494,7 +589,12 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
           )}
         </div>
       </div>
-      <section className="trip-results" ref={results} aria-label="Nearby water stations">
+      <section
+        className="trip-results"
+        data-ready={ready || busy}
+        ref={results}
+        aria-label="Nearby water stations"
+      >
         <div className="panel water-list">
           <div className="row between wrap">
             <h2>Water stations {ready && <Tally value={rows.length} />}</h2>
@@ -535,19 +635,7 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
                       <span className="water-state" data-ok={eligible(c)}>
                         {waterStatus(c)}
                       </span>
-                      {eligible(c) && (
-                        <button
-                          className="plain"
-                          disabled={same(c.point, from)}
-                          aria-label={"Use as destination — " + c.name}
-                          onClick={() => {
-                            pick(c.point, "Destination");
-                            map.current?.scrollIntoView({ block: "center", behavior: flow() });
-                          }}
-                        >
-                          Set as B
-                        </button>
-                      )}
+                      {eligible(c) && actions(c)}
                     </div>
                   ))}
                 </div>
@@ -557,7 +645,7 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
         </div>
         <aside className="panel suggestions">
           <h2>
-            <Star size={18} /> Recommended stops
+            <Star size={18} /> {ready && !base ? "Nearest by straight line" : "Recommended stops"}
           </h2>
           <Handoff kind="charts" loading={busy}>
             {!ready ? (
@@ -568,19 +656,30 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
             ) : !base ? (
               <>
                 <small>{plan?.warning ?? "Set both points and search to compare detours."}</small>
-                <h3>Nearest by straight line</h3>
-                {available
-                  .filter((r) => !same(r.camp.point, anchor))
-                  .slice(0, 3)
-                  .map(({ camp: c, meters }) => (
-                    <div className="row between" key={c.id}>
-                      {c.name}
-                      <strong>{metres(meters)}</strong>
-                    </div>
+                <div className="trip-scroll">
+                  {nearest.map(({ camp: c, meters }) => (
+                    <article className="near-stop" key={c.id}>
+                      <div className="row between">
+                        <strong>{c.name}</strong>
+                        <b>{metres(meters)}</b>
+                      </div>
+                      <div className="proximity" aria-hidden>
+                        <i style={{ width: 100 / (1 + meters / 1000) + "%" }} />
+                      </div>
+                      <small>
+                        {c.area} · {checkLabel(c)} · Available
+                      </small>
+                      <button
+                        className="plain"
+                        onClick={() => pick(c.point, "Destination")}
+                        aria-label={"Set " + c.name + " as B"}
+                      >
+                        Set as B
+                      </button>
+                    </article>
                   ))}
-                {!available.some((x) => !same(x.camp.point, anchor)) && (
-                  <p>No other confirmed water available.</p>
-                )}
+                </div>
+                {!nearest.length && <p>No other confirmed water available.</p>}
               </>
             ) : (
               <>
@@ -605,9 +704,14 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
                           Recommended
                         </span>
                       )}
-                      <h3>{d.camp.name}</h3>
+                      <div className="row between wrap">
+                        <h3>{d.camp.name}</h3>
+                        <span className="water-state" data-ok="true">
+                          Available
+                        </span>
+                      </div>
                       <small>
-                        {d.camp.area} · Available · {checkLabel(d.camp)}
+                        {d.camp.area} · {checkLabel(d.camp)}
                       </small>
                       <small>{metres(distance(from!, d.point))} from start · straight-line</small>
                       <div className="proximity" title="Proximity to the direct route">
@@ -615,7 +719,7 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
                       </div>
                       <small>{metres(viaOffset(d.camp, base))} from direct route</small>
                       <div className="row">
-                        <Route size={16} />
+                        Detour <Route size={16} />
                         {delta(d.extraM, metres)}
                         <Clock3 size={16} />
                         {delta(d.extraS, duration)}
@@ -643,16 +747,6 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
           </Handoff>
         </aside>
       </section>
-      <div className="journey-foot">
-        <Weather />
-        <small>
-          Carry drinking water and plan stops in shade. Take breaks before you feel exhausted.{" "}
-          {weather?.band &&
-            !weather.isStale &&
-            ["danger", "extreme_danger"].includes(weather.band) &&
-            "High modeled heat stress. Consider rescheduling strenuous activity."}
-        </small>
-      </div>
     </div>
   );
 }

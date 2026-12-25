@@ -155,6 +155,7 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
               <NavigationTools />
               <PrimaryNavigation />
               <div className="rail-footer">
+                {["/trip", "/cleanups", "/reports/new"].includes(pathname) && <ReminderMenu sidebar />}
                 <Link className="rail-account" href="/login" aria-label="Account options">
                   <UserRound size={18} />
                   <span>Account options</span>

@@ -19,9 +19,10 @@ import {
 import { ReliefRequestQueue } from "./CitizenTools";
 import { Analytics, Resources } from "./Charts";
 import { CalendarDays, ClipboardList, Download, Droplet, Clock3 } from "lucide-react";
-import { Metric, RecordTable } from "./Dashboard";
+import { SearchBox, ConfirmAction } from "./Controls";
+import { Metric, StationChart, RecordTable } from "./Dashboard";
 import { MapLoader } from "./MapLoader";
-import { useEntrance } from "./Motion";
+import { Glide, useEntrance } from "./Motion";
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePreview } from "./demo/Preview";
@@ -86,6 +87,24 @@ export function Operator() {
   return (
     <>
       <ScreenHeading section="Operator · Assigned station" title={camp.name} />
+      <div className="station-summary">
+        <div>
+          <small>Operating status</small>
+          <Availability camp={camp} />
+        </div>
+        <div>
+          <small>Drinking water</small>
+          <strong>{resourceLabel(camp.water)}</strong>
+        </div>
+        <div>
+          <small>Shade or cooling</small>
+          <strong>{resourceLabel(camp.shade)}</strong>
+        </div>
+        <div>
+          <small>Last check</small>
+          <strong>{checkLabel(camp)}</strong>
+        </div>
+      </div>
       <div className="split operator-status">
         <section className="stack">
           <h2>{camp.area}</h2>
@@ -93,13 +112,15 @@ export function Operator() {
             {camp.hours || "Operating hours unknown"}
             {camp.record?.isDemo && " · Demo station"}
           </p>
-          <p>
-            <Availability camp={camp} /> · {checkLabel(camp)}
-          </p>
-          <p>
-            Water {resourceLabel(camp.water)} · Shade or cooling {resourceLabel(camp.shade)}
-          </p>
+          {!available(camp) && (
+            <DataNotice>Check current opening hours and supplies before confirming this station.</DataNotice>
+          )}
           {camp.checkedAt && <small>Last confirmed {stamp(new Date(camp.checkedAt).toISOString())}</small>}
+          <MapLoader
+            citywide
+            items={[{ ...camp, layer: camp.water ? "Water" : "Shade" }]}
+            focus={camp.point}
+          />
           <Resources camps={[camp]} />
           <Link className="text-link" href="/">
             Explore Karachi
@@ -275,10 +296,10 @@ function Schedule({ report }: { report: Report }) {
   );
 }
 
-function Moderation() {
-  const { issues, setIssues, live } = usePreview();
+function Moderation({ reports }: { reports: Report[] }) {
+  const { setIssues, live } = usePreview();
   const mutation = useMutation();
-  const reports = live ? issues.filter((item) => item.version !== undefined) : issues;
+
   async function review(report: Report, status: "Verified" | "Rejected") {
     const { id, version } = report;
     if (live) {
@@ -326,13 +347,12 @@ function Moderation() {
               <button className="btn" disabled={mutation.pending} onClick={() => review(item, "Verified")}>
                 Verify
               </button>
-              <button
-                className="btn outline"
-                disabled={mutation.pending}
-                onClick={() => review(item, "Rejected")}
-              >
-                Reject
-              </button>
+              <ConfirmAction
+                label="Reject report"
+                name={item.name + " · " + item.area}
+                busy={mutation.pending}
+                accept={() => review(item, "Rejected")}
+              />
             </div>
           )}
           {item.status === "Verified" && <Schedule report={item} />}
@@ -416,14 +436,12 @@ function ManageEvents() {
                 <button className="btn" disabled={mutation.pending}>
                   Complete and resolve
                 </button>
-                <button
-                  className="btn outline"
-                  type="button"
-                  disabled={mutation.pending}
-                  onClick={() => manage(event, false, new Date())}
-                >
-                  Cancel event
-                </button>
+                <ConfirmAction
+                  label="Cancel event"
+                  name={event.name}
+                  busy={mutation.pending}
+                  accept={() => manage(event, false, new Date())}
+                />
               </div>
             </form>
           )}
@@ -435,7 +453,24 @@ function ManageEvents() {
 }
 
 export function Admin() {
-  const { camps, issues, events, live } = usePreview();
+  const { camps, issues, events, live, clock } = usePreview();
+  const [area, setArea] = useState(""),
+    [state, setState] = useState(""),
+    [query, setQuery] = useState(""),
+    [term, setTerm] = useState(""),
+    [days, setDays] = useState(0),
+    [order, setOrder] = useState("Newest"),
+    [sort, setSort] = useState("Default");
+  const [filter, setFilter] = useState("");
+  const reviews = issues
+    .filter(
+      (i) =>
+        (!live || i.version !== undefined) &&
+        (!filter || filter === i.status) &&
+        (!days || Date.parse(i.created) >= clock - days * 86400000) &&
+        (i.name + " " + i.area + " " + i.description).toLowerCase().includes(term.trim().toLowerCase()),
+    )
+    .sort((a, b) => (Date.parse(b.created) - Date.parse(a.created)) * (order === "Newest" ? 1 : -1));
   const [tab, setTab] = useState("Stations");
   const [stale, setStale] = useState(false);
   const [selectedStation, setSelectedStation] = useState("");
@@ -473,7 +508,15 @@ export function Admin() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const visible = camps.filter((camp) => !stale || (camp.age !== null && camp.age >= 60));
+  const visible = camps.filter(
+    (c) =>
+      (!area || area === c.area) &&
+      (!state || c.state === state) &&
+      (!stale || (c.age !== null && c.age >= 60)) &&
+      (c.name + " " + c.area).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  if (sort === "Name") visible.sort((a, b) => a.name.localeCompare(b.name));
+  if (sort === "Newest check") visible.sort((a, b) => (a.age ?? Infinity) - (b.age ?? Infinity));
   const active = visible.find((camp) => camp.id === selectedStation);
   return (
     <>
@@ -518,22 +561,161 @@ export function Admin() {
           detail="Scheduled events"
         />
       </div>
-      <div className="tabs ops-tabs">
+      <Glide selected={tab} className="ops-tabs">
         {[
-          ...["Stations", "Reports", "Cleanups", "Coverage", "Stock"],
+          ...["Overview", "Stations", "Reports", "Cleanups", "Coverage", "Stock"],
           ...(live ? ["Requests", "Operators", "Partners"] : []),
         ].map((name) => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
             {name}
           </button>
         ))}
-      </div>
-      <div className="dashboard" ref={dashboard}>
+      </Glide>
+      {tab === "Reports" && (
+        <div className="toolstrip">
+          <SearchBox label="Search reports" value={term} onChange={setTerm} />
+          <label className="field status-filter">
+            Review status
+            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <option value="">All statuses</option>
+              {[...new Set(issues.map((i) => i.status))].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            Created
+            <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+              <option value={0}>All dates</option>
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+            </select>
+          </label>
+          <label className="field">
+            Sort
+            <select value={order} onChange={(e) => setOrder(e.target.value)}>
+              <option>Newest</option>
+              <option>Oldest</option>
+            </select>
+          </label>
+          <button
+            className="plain"
+            onClick={() => {
+              setFilter("");
+              setDays(0);
+              setTerm("");
+              setOrder("Newest");
+            }}
+          >
+            Reset filters
+          </button>
+        </div>
+      )}
+      {tab === "Overview" && (
+        <section className="command-grid">
+          <div className="panel stack">
+            <div className="row between wrap">
+              <h2>Citywide relief</h2>
+              <button className="plain" onClick={() => setTab("Coverage")}>
+                Explore coverage
+              </button>
+            </div>
+            {stationsReady ? (
+              <MapLoader
+                citywide
+                items={camps.map((c) => ({
+                  ...c,
+                  layer: c.water ? "Water" : "Shade",
+                  inactive: !available(c),
+                }))}
+                onSelect={(id) => {
+                  setQuery("");
+                  setState("");
+                  setArea("");
+                  setStale(false);
+                  setSelectedStation(id);
+                  setTab("Stations");
+                }}
+              />
+            ) : (
+              <DataNotice loading>Loading stations</DataNotice>
+            )}
+            <h2>Recent report updates</h2>
+            {reportsReady ? (
+              issues
+                .filter((i) => !live || i.version !== undefined)
+                .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
+                .slice(0, 4)
+                .map((i) => (
+                  <Link className="update-item" key={i.id} href={"/reports/" + i.id}>
+                    <strong>
+                      {i.name} · {i.area}
+                    </strong>
+                    <small>
+                      {i.status} · {stamp(i.updated)}
+                    </small>
+                  </Link>
+                ))
+            ) : (
+              <DataNotice>Reports unavailable</DataNotice>
+            )}
+            {reportsReady && !issues.length && <p>No recent reports.</p>}
+          </div>
+          <div className="stack">
+            <div className="panel stack">
+              <h2>Review queue</h2>
+              <button
+                className="btn"
+                onClick={() => {
+                  setTerm("");
+                  setDays(0);
+                  setFilter("Pending");
+                  setTab("Reports");
+                }}
+              >
+                Review pending reports {reportsReady && "(" + pending + ")"}
+              </button>
+              <button className="btn outline" onClick={() => setTab("Cleanups")}>
+                Manage cleanups
+              </button>
+            </div>
+            {stationsReady && (
+              <>
+                <StationChart
+                  camps={camps}
+                  onStatus={(v) => {
+                    setState(v);
+                    setStale(false);
+                    setQuery("");
+                    setArea("");
+                    setSelectedStation("");
+                    setTab("Stations");
+                  }}
+                />
+                <Resources camps={camps} />
+              </>
+            )}
+          </div>
+          {reportsReady && (
+            <div className="report-overview">
+              <Analytics tab="Reports" />
+            </div>
+          )}
+        </section>
+      )}
+      <div className="dashboard" data-section={tab} ref={dashboard}>
         <aside className="analytics" aria-label={tab + " analytics"}>
           {showAnalytics && (
             <>
-              <small>Latest records · Karachi</small>
-              <Analytics tab={tab} />
+              <small>
+                {live ? "Latest records" : "Sample records"} ·{" "}
+                {tab === "Stations"
+                  ? "Matching stations"
+                  : tab === "Reports"
+                    ? "Matching reports"
+                    : "Karachi"}
+              </small>
+              <Analytics tab={tab} reports={reviews} stations={visible} />
             </>
           )}
         </aside>
@@ -552,7 +734,7 @@ export function Admin() {
           {live && tab === "Reports" && live.admin.status === "loading" && (
             <DataNotice loading>Loading reports…</DataNotice>
           )}
-          {tab === "Reports" && reportsReady && <Moderation />}
+          {tab === "Reports" && reportsReady && <Moderation reports={reviews} />}
           {tab === "Cleanups" && eventsReady && <ManageEvents />}
           {tab === "Coverage" && <CoveragePanel />}
           {tab === "Stock" && <StockPanel />}
@@ -575,6 +757,58 @@ export function Admin() {
                   Stale checks only
                 </label>
               </div>
+              <div className="toolstrip" onChange={() => setSelectedStation("")}>
+                <SearchBox
+                  label="Search stations"
+                  value={query}
+                  onChange={(v) => {
+                    setQuery(v);
+                    setSelectedStation("");
+                  }}
+                />
+                <label className="field">
+                  Area
+                  <select value={area} onChange={(e) => setArea(e.target.value)}>
+                    <option value="">All areas</option>
+                    {[...new Set(camps.map((c) => c.area))].sort().map((a) => (
+                      <option key={a}>{a}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  Status
+                  <select value={state} onChange={(e) => setState(e.target.value)}>
+                    <option value="">All statuses</option>
+                    {stationStatuses.map((a) => (
+                      <option value={a} key={a}>
+                        {titleCase(a)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  Order
+                  <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                    <option>Default</option>
+                    <option>Name</option>
+                    <option>Newest check</option>
+                  </select>
+                </label>
+                <button
+                  className="plain"
+                  onClick={() => {
+                    setArea("");
+                    setState("");
+                    setQuery("");
+                    setStale(false);
+                    setSort("Default");
+                    setSelectedStation("");
+                  }}
+                >
+                  Reset filters
+                </button>
+              </div>
+              <small role="status">{visible.length} matching stations</small>
               {visible.length > 0 && (
                 <MapLoader
                   citywide
@@ -591,6 +825,10 @@ export function Admin() {
               {active && (
                 <div className="row wrap between pin-readout">
                   <strong>{active.name}</strong>
+                  <span>
+                    {active.area} · {active.hours || "Hours unknown"}
+                  </span>
+                  <small>{checkLabel(active)}</small>
                   <Availability camp={active} />
                   <button className="plain" onClick={() => setSelectedStation("")}>
                     Show all
@@ -606,7 +844,18 @@ export function Admin() {
                   {(active ? [active] : visible).map((camp) => (
                     <tr key={camp.id}>
                       <td>
-                        <h3>{camp.name}</h3>
+                        <h3>
+                          <button
+                            className="plain"
+                            aria-pressed={active?.id === camp.id}
+                            onClick={() => {
+                              setSelectedStation(camp.id);
+                              dashboard.current?.scrollIntoView({ block: "start" });
+                            }}
+                          >
+                            {camp.name}
+                          </button>
+                        </h3>
                         <small>{camp.area}</small>
                         {live && camp.record && <StationDetailsForm station={camp.record} admin />}
                       </td>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { categories, inKarachi, type Point, type Report } from "./demo/fixtures";
 import { submitReport } from "@/lib/city";
@@ -21,6 +21,7 @@ export function ReportForm() {
   const [coordinatesEdited, setCoordinatesEdited] = useState(false);
   const [error, setError] = useState("");
   const [area, setArea] = useState("");
+  const submitted = useRef(false);
   const router = useRouter();
   const actionId = useActionId();
   const mutation = useMutation();
@@ -40,6 +41,7 @@ export function ReportForm() {
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (submitted.current || mutation.pending) return;
     const data = new FormData(e.currentTarget);
     const description = String(data.get("description")).trim();
     if (coordinatesEdited) return setError("Select Place pin to apply the edited coordinates.");
@@ -47,23 +49,18 @@ export function ReportForm() {
     if (!pin || (!live && !area.trim()) || !description)
       return setError("Choose a pin and enter a public landmark and description.");
     setError("");
-    const category = reportCategories.find(
-      (_, index) => categories[index] === data.get("category"),
-    );
-    const severity = reportSeverities.find(
-      (level) => level === String(data.get("severity")).toLowerCase(),
-    );
+    const category = reportCategories.find((_, index) => categories[index] === data.get("category"));
+    const severity = reportSeverities.find((level) => level === String(data.get("severity")).toLowerCase());
     if (!category || !severity) return setError("Choose a report category and severity.");
     if (live) {
       const input = { category, severity, description, lat: pin[0], lng: pin[1], stationId };
       const id = actionId(input);
-      if (
-        await mutation.run(() => submitReport({ ...input, id }), live.refresh, "Report submitted.")
-      ) {
+      if (await mutation.run(() => submitReport({ ...input, id }), live.refresh, "Report submitted.")) {
         router.push("/reports/" + id);
       }
       return;
     }
+    submitted.current = true;
     const now = new Date().toISOString();
     const report: Report = {
       id: crypto.randomUUID(),
@@ -86,10 +83,12 @@ export function ReportForm() {
       <ScreenHeading section="Clean City" title="Report a waste issue" />
       <form onSubmit={submit} className="split report-form">
         <section className="stack">
-          <h2>Mark a public place in Karachi</h2>
+          <h2>
+            <span className="phase">1</span>Mark a public place in Karachi
+          </h2>
           <p>
-            Tap the map, drag your pin, or choose a landmark. Avoid homes and identifying details. Published pins
-            are rounded to about 100 m.
+            Tap the map, drag your pin, or choose a landmark. Avoid homes and identifying details. Published
+            pins are rounded to about 100 m.
           </p>
           <MapLoader
             pinLabels={["Report"]}
@@ -121,25 +120,52 @@ export function ReportForm() {
               ))}
             </select>
           </label>
-          <small className="pin-readout" role="status">{pin ? `Private pin · ${pin[0].toFixed(6)}, ${pin[1].toFixed(6)}` : "Choose a location to continue"}</small>
+          <small className="pin-readout" role="status">
+            {pin
+              ? `Private pin · ${pin[0].toFixed(6)}, ${pin[1].toFixed(6)}`
+              : "Choose a location to continue"}
+          </small>
           <details>
             <summary>Enter coordinates manually</summary>
             <div className="row wrap">
               <label className="field">
                 Latitude
-                <input inputMode="decimal" value={latitudeInput} onChange={(e) => { setLatitudeInput(e.target.value); setConfirmed(false); setCoordinatesEdited(true); }} />
+                <input
+                  inputMode="decimal"
+                  value={latitudeInput}
+                  onChange={(e) => {
+                    setLatitudeInput(e.target.value);
+                    setConfirmed(false);
+                    setCoordinatesEdited(true);
+                  }}
+                />
               </label>
               <label className="field">
                 Longitude
-                <input inputMode="decimal" value={longitudeInput} onChange={(e) => { setLongitudeInput(e.target.value); setConfirmed(false); setCoordinatesEdited(true); }} />
+                <input
+                  inputMode="decimal"
+                  value={longitudeInput}
+                  onChange={(e) => {
+                    setLongitudeInput(e.target.value);
+                    setConfirmed(false);
+                    setCoordinatesEdited(true);
+                  }}
+                />
               </label>
-              <button type="button" className="plain" onClick={() => pick([Number(latitudeInput), Number(longitudeInput)])}>
+              <button
+                type="button"
+                className="plain"
+                onClick={() => pick([Number(latitudeInput), Number(longitudeInput)])}
+              >
                 Place pin
               </button>
             </div>
           </details>
         </section>
         <section className="panel stack">
+          <h2>
+            <span className="phase">2</span>Describe the issue
+          </h2>
           {!live && (
             <label className="field">
               Public landmark
@@ -170,12 +196,7 @@ export function ReportForm() {
           </label>
           <label className="field">
             Description
-            <textarea
-              name="description"
-              maxLength={500}
-              required
-              placeholder="What needs attention here?"
-            />
+            <textarea name="description" maxLength={500} required placeholder="What needs attention here?" />
           </label>
           <small>
             Up to 500 characters.{" "}
@@ -184,7 +205,14 @@ export function ReportForm() {
               : "Use fictional details in this preview."}
           </small>
           <label className="row">
-            <input type="checkbox" name="publicPlace" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} required />I confirm this is a public place.
+            <input
+              type="checkbox"
+              name="publicPlace"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+              required
+            />
+            I confirm this is a public place.
           </label>
           {error && <p role="alert">{error}</p>}
           {mutation.message && (
@@ -192,7 +220,7 @@ export function ReportForm() {
               {mutation.message.text}
             </p>
           )}
-          <button className="btn" type="submit" disabled={mutation.pending}>
+          <button className="btn" type="submit" aria-busy={mutation.pending} disabled={mutation.pending}>
             {mutation.pending ? "Submitting…" : live ? "Submit report" : "Submit demo report"}
           </button>
         </section>

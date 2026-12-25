@@ -415,7 +415,7 @@ main.page {
 .page .field :is(input, select, textarea),
 .waste-filters select {
   background-color: var(--subtle);
-  border: 1px solid light-dark(#b4bfce, #5e6879);
+  border: 1px solid var(--field-edge);
   color: var(--hg-ink);
   border-radius: 10px;
 }

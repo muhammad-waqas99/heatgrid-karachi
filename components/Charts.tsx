@@ -2,22 +2,13 @@
 
 import { useRef } from "react";
 import { usePreview } from "./demo/Preview";
-import { available, categories, type Cleanup, type Report, type Station } from "./demo/fixtures";
+import { categories, type Cleanup, type Report, type Station } from "./demo/fixtures";
+import { stationTotals } from "@/lib/engine/stations";
 import { Count, usePlot } from "./Motion";
 
 type Row = [label: string, value: number, tone?: string];
 
-function Bars({
-  title,
-  rows,
-  unit,
-  total,
-}: {
-  title: string;
-  rows: Row[];
-  unit: string;
-  total: number;
-}) {
+function Bars({ title, rows, unit, total }: { title: string; rows: Row[]; unit: string; total: number }) {
   const labelUnit = total === 1 ? unit.slice(0, -1) : unit;
   const ref = useRef<HTMLElement>(null);
   usePlot(ref, JSON.stringify(rows));
@@ -29,7 +20,41 @@ function Bars({
           {total} {labelUnit}
         </small>
       </figcaption>
-      {!total ? (
+      {total > 0 && title === "Review status" && (
+        <div className="proportions" aria-hidden>
+          {rows.map(([label, value, tone]) => (
+            <span
+              key={label}
+              style={{
+                width: (value / total) * 100 + "%",
+                background: "var(--chart-" + (tone === "blue" ? "water" : tone) + ",var(--brand))",
+              }}
+            />
+          ))}
+        </div>
+      )}
+      {total > 0 && title === "Reported severity" ? (
+        <div className="columns-chart">
+          {rows.map(([label, value, tone]) => (
+            <div
+              tabIndex={0}
+              role="img"
+              aria-label={label + " severity, " + value + " of " + total}
+              title={label + " · " + value + " / " + total}
+              key={label}
+            >
+              <strong>{value}</strong>
+              <span
+                style={{
+                  height: (value / total) * 100,
+                  background: "var(--chart-" + tone + ",var(--brand))",
+                }}
+              />
+              <small>{label}</small>
+            </div>
+          ))}
+        </div>
+      ) : !total ? (
         <p>No {unit} to display.</p>
       ) : (
         rows.map(([label, value, tone]) => {
@@ -58,6 +83,26 @@ function Bars({
           );
         })
       )}
+      {total > 0 && (
+        <details className="chart-values">
+          <summary>Data table</summary>
+          <table>
+            <caption>
+              {title} · {unit}
+            </caption>
+            <tbody>
+              {rows.map(([label, value]) => (
+                <tr key={label}>
+                  <th scope="row">{label}</th>
+                  <td>
+                    {value} / {total}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
     </figure>
   );
 }
@@ -74,22 +119,35 @@ export function Capacity({ event }: { event: Cleanup }) {
 }
 
 export function Resources({ camps }: { camps: Station[] }) {
-  const active = camps.filter(available);
+  const totals = stationTotals(camps);
   return (
     <Bars
       title="Confirmed availability"
       unit="stations"
-      total={camps.length}
+      total={totals.camps.length}
       rows={[
-        ["Drinking water", active.filter((c) => c.water).length],
-        ["Shade or cooling", active.filter((c) => c.shade).length, "teal"],
+        ["Drinking water", totals.water],
+        ["Shade or cooling", totals.shade, "teal"],
       ]}
     />
   );
 }
 
-export function Analytics({ tab }: { tab: string }) {
-  const { camps, issues, events } = usePreview();
+export function Analytics({
+  tab,
+  reports,
+  stations,
+  cleanups,
+}: {
+  tab: string;
+  reports?: Report[];
+  stations?: Station[];
+  cleanups?: Cleanup[];
+}) {
+  const { camps: allCamps, issues: all, events: allEvents, live } = usePreview();
+  const events = cleanups ?? allEvents;
+  const camps = stations ?? allCamps;
+  const issues = reports ?? all.filter((i) => !live || i.version !== undefined);
   if (tab === "Reports")
     return (
       <>
@@ -117,10 +175,7 @@ export function Analytics({ tab }: { tab: string }) {
           title="By category"
           unit="reports"
           total={issues.length}
-          rows={categories.map((name) => [
-            name,
-            issues.filter((item) => item.name === name).length,
-          ])}
+          rows={categories.map((name) => [name, issues.filter((item) => item.name === name).length])}
         />
       </>
     );
@@ -171,11 +226,7 @@ export function Analytics({ tab }: { tab: string }) {
         total={camps.length}
         rows={[
           ["Under 30 min", camps.filter((c) => c.age !== null && c.age < 30).length, "teal"],
-          [
-            "30–59 min",
-            camps.filter((c) => c.age !== null && c.age >= 30 && c.age < 60).length,
-            "gold",
-          ],
+          ["30–59 min", camps.filter((c) => c.age !== null && c.age >= 30 && c.age < 60).length, "gold"],
           ["60 min or more", camps.filter((c) => c.age !== null && c.age >= 60).length, "rust"],
           ["Unknown", camps.filter((c) => c.age === null).length, "grey"],
         ]}
@@ -195,8 +246,7 @@ export function CitizenCharts({ reports, joined }: { reports: Report[]; joined: 
           ["Pending", reports.filter((item) => item.status === "Pending").length, "gold"],
           [
             "Verified or scheduled",
-            reports.filter((item) => item.status === "Verified" || item.status === "Scheduled")
-              .length,
+            reports.filter((item) => item.status === "Verified" || item.status === "Scheduled").length,
             "blue",
           ],
           ["Resolved", reports.filter((item) => item.status === "Resolved").length, "teal"],

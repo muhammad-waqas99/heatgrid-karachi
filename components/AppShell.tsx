@@ -1,5 +1,6 @@
 "use client";
 
+import { NavigationTools } from "./Controls";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -34,20 +35,20 @@ function Profile() {
     setOpen(false);
     router.replace("/");
   }
-  function toggle() {
+  function toggle(event: React.MouseEvent<HTMLButtonElement>) {
     const current = document.documentElement.dataset.theme;
     const dark = current ? current === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
     const theme = dark ? "light" : "dark";
     document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("heatgrid-theme", theme); } catch {}
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      event.currentTarget.animate([{ transform: "scale(.88)" }, { transform: "scale(1)" }], 180);
+    try {
+      localStorage.setItem("heatgrid-theme", theme);
+    } catch {}
   }
   return (
     <div className="row profile">
-      <button
-        className="icon-button theme"
-        aria-label="Switch light and dark themes"
-        onClick={toggle}
-      >
+      <button className="icon-button theme" aria-label="Switch light and dark themes" onClick={toggle}>
         <Moon />
         <Sun />
       </button>
@@ -82,13 +83,8 @@ function Profile() {
                 href={role ? roleHomePaths[role] : "/login"}
                 onClick={() => setOpen(false)}
               >
-                {role ? "My workspace" : "Account options"}
+                {live ? (role ? "My workspace" : "Account options") : "Switch preview"}
               </Link>
-              {!live && (
-                <Link className="plain" href="/login" onClick={() => setOpen(false)}>
-                  Switch preview
-                </Link>
-              )}
               <button className="btn outline" onClick={logout} disabled={live?.auth.isSubmitting}>
                 {live ? "Log out" : "Exit preview"}
               </button>
@@ -130,11 +126,25 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
               HeatGrid <span className="brand-city">Karachi</span>
             </span>
           </Link>
+          <NavigationTools />
           <PrimaryNavigation />
-          <div className="rail-footer"><Caption /></div>
+          <div className="rail-footer">
+            <Link className="rail-account" href="/login" aria-label="Account options">
+              <UserRound size={18} />
+              <span>Account options</span>
+            </Link>
+            <div>
+              <Caption />
+            </div>
+          </div>
         </header>
         <div className="topbar">
           <LocationBar />
+          {!liveMode && (
+            <span className="demo-tag" title="Changes reset on refresh">
+              Demo preview
+            </span>
+          )}
           <Profile />
         </div>
         <main ref={main} id="main-content" tabIndex={-1} className={home ? "home" : "page"}>
@@ -147,15 +157,19 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
 }
 
 function LocationBar() {
-  const { clock, live } = usePreview();
+  const { clock } = usePreview();
   return (
     <div className="row city-location">
       <MapPin size={17} />
       Karachi, Pakistan
       <time dateTime={new Date(clock).toISOString()} suppressHydrationWarning>
-        {new Date(clock).toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", minute: "2-digit" })} PKT
+        {new Date(clock).toLocaleTimeString("en-GB", {
+          timeZone: "Asia/Karachi",
+          hour: "2-digit",
+          minute: "2-digit",
+        })}{" "}
+        PKT
       </time>
-      {!live && <span className="demo-tag">Demo preview</span>}
     </div>
   );
 }

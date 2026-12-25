@@ -40,20 +40,22 @@ export function PrimaryNavigation() {
         const current =
           pathname === href ? "page" : pathname.startsWith(section + "/") ? "location" : undefined;
         return (
-          <Link key={href} href={href} aria-current={current}>
+          <Link key={href} aria-label={label} title={label} href={href} aria-current={current}>
             <Icon size={19} />
-            {label}
+            <span>{label}</span>
           </Link>
         );
       })}
       {portal && (
         <Link
           className="portal-nav"
+          title={portal.label}
+          aria-label={portal.label}
           href={portal.href}
           aria-current={pathname === portal.href ? "page" : undefined}
         >
           <portal.icon size={19} />
-          {portal.label}
+          <span>{portal.label}</span>
         </Link>
       )}
     </nav>

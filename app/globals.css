@@ -3,6 +3,8 @@
 @import "./map.css";
 @import "./screens.css";
 @import "./dashboard.css";
+@import "./workspace.css";
+@import "./product.css";
 
 @theme inline {
   --font-sans: var(--font-inter), Arial, sans-serif;

@@ -1,43 +1,118 @@
 (() => {
   const routes = [
-    ["City map", "/"], ["Plan trip", "/trip"], ["Cleanups", "/cleanups"],
-    ["New report", "/reports/new"], ["My activity", "/my-activity"],
-    ["Operator", "/operator"], ["City operations", "/admin"],
-    ["Safety", "/safety"], ["Sign in", "/login"], ["Sign up", "/signup"]
+    ["City map", "/"],
+    ["Plan trip", "/trip"],
+    ["Cleanups", "/cleanups"],
+    ["New report", "/reports/new"],
+    ["My activity", "/my-activity"],
+    ["Operator", "/operator"],
+    ["City operations", "/admin"],
+    ["Safety", "/safety"],
+    ["Sign in", "/login"],
+    ["Sign up", "/signup"],
   ];
-  const menu = document.createElement("details");
-  menu.className = "live-app-links";
-  const summary = document.createElement("summary");
-  summary.textContent = "Open HeatGrid app";
-  menu.append(summary);
-  const nav = document.createElement("nav");
-  nav.setAttribute("aria-label", "Live HeatGrid routes");
-  for (const [label, path] of routes) {
+  const menu = document.querySelector(".live-app-links");
+  const trigger = menu.querySelector("summary");
+  const panel = menu.querySelector("[role=navigation]");
+  const translations = [
+    "Shehar ka naqsha",
+    "Safar banayein",
+    "Safai",
+    "Nayi report",
+    "Meri sargarmiyan",
+    "Camp nigran",
+    "Shehri intizam",
+    "Hifazat",
+    "Dakhil hon",
+    "Khata banayein",
+  ];
+  const links = routes.map(([, path]) => {
     const link = document.createElement("a");
-    link.textContent = label;
     link.href = path;
     link.target = "_top";
-    nav.append(link);
+    panel.append(link);
+    return link;
+  });
+  function translate() {
+    const urdu = document.documentElement.lang === "ur-Latn";
+    document.documentElement.dir = "ltr";
+    trigger.textContent = urdu ? "HeatGrid kholein" : "Open HeatGrid app";
+    panel.setAttribute("aria-label", urdu ? "HeatGrid ke safhay" : "HeatGrid pages");
+    links.forEach((link, i) => (link.textContent = urdu ? translations[i] : routes[i][0]));
+    const reset = document.querySelector("#reset");
+    reset.title = urdu ? "Model wapas karein" : "Reset model";
+    reset.setAttribute("aria-label", reset.title);
+    document
+      .querySelector("#navigation")
+      .setAttribute("aria-label", urdu ? "Kahani ke hissay" : "Project sections");
+    document.dispatchEvent(new Event("story-language"));
   }
-  menu.append(nav);
-  document.body.append(menu);
-  const style = document.createElement("style");
-  style.textContent = ".live-app-links{position:fixed;right:16px;bottom:80px;z-index:9999;max-width:calc(100vw - 32px);background:#202329;color:#fff;border:1px solid #667085;border-radius:14px;padding:12px 16px;box-shadow:0 8px 30px #0004;font:14px system-ui}.live-app-links summary{cursor:pointer;font-weight:600}.live-app-links nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.live-app-links a{color:#a5e7f1;padding:6px;border-radius:6px}.live-app-links a:focus-visible{outline:2px solid #fff}[data-theme=light] .live-app-links{background:#fff;color:#17191d}[data-theme=light] .live-app-links a{color:#005c6a}";
-  document.head.append(style);
-  document.addEventListener("click", (event) => {
-    const button = event.target instanceof Element ? event.target.closest("button") : null;
-    if (!button) return;
-    const section = location.hash.slice(1) || "overview";
-    let path;
-    if (button.id === "involve") path = "/cleanups";
-    if (button.id === "inspect" || button.id === "follow") {
-      path = { overview: "/", water: "/trip", report: "/reports/new", cleanup: "/cleanups", impact: "/my-activity" }[section] || "/";
+  translate();
+  new MutationObserver(translate).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["lang"],
+  });
+  function close(restore = false) {
+    menu.open = false;
+    if (restore) trigger.focus();
+  }
+  function fit() {
+    const viewport = window.visualViewport;
+    const bottom = (viewport?.offsetTop || 0) + (viewport?.height || innerHeight);
+    const rect = trigger.getBoundingClientRect();
+    const header = document.querySelector("header").getBoundingClientRect();
+    const above = rect.top - Math.max(header.bottom, viewport?.offsetTop || 0);
+    const below = bottom - rect.bottom;
+    panel.style.maxHeight = Math.max(44, Math.max(above, below) - 20) + "px";
+    panel.style.bottom = above >= below ? "calc(100% + 8px)" : "auto";
+    panel.style.transformOrigin = above >= below ? "bottom left" : "top left";
+    panel.style.top = above >= below ? "auto" : "calc(100% + 8px)";
+  }
+  menu.addEventListener("toggle", () => {
+    if (menu.open) {
+      fit();
+      panel.scrollTop = 0;
     }
-    if (button.id === "continue" && section === "impact") path = "/cleanups";
-    if (path) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      window.top.location.href = path;
+  });
+  const resize = () => {
+    if (menu.open) fit();
+  };
+  window.addEventListener("resize", resize);
+  window.visualViewport?.addEventListener("resize", resize);
+  document.addEventListener("keydown", (e) => {
+    if (menu.open && e.key === "Escape") {
+      close(true);
+      e.preventDefault();
     }
-  }, true);
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (menu.open && !menu.contains(e.target) && !e.target.closest("#lang,#theme")) close();
+  });
+  document.addEventListener(
+    "click",
+    (event) => {
+      const button = event.target instanceof Element ? event.target.closest("button") : null;
+      if (!button) return;
+      const section = location.hash.slice(1) || "overview";
+      let path;
+      if (button.id === "involve") path = "/cleanups";
+      if (button.id === "inspect" || button.id === "follow") {
+        path =
+          {
+            overview: "/",
+            water: "/trip",
+            report: "/reports/new",
+            cleanup: "/cleanups",
+            impact: "/my-activity",
+          }[section] || "/";
+      }
+      if (button.id === "continue" && section === "impact") path = "/cleanups";
+      if (path) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        window.top.location.href = path;
+      }
+    },
+    true,
+  );
 })();

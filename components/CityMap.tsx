@@ -1,10 +1,12 @@
 "use client";
 
+import { Resources } from "./Charts";
+import { waterStatus, stationTotals } from "@/lib/engine/stations";
 import { WeatherCard } from "./WeatherCard";
 import { Metric, RecordTable, StationChart } from "./Dashboard";
 import { DataNotice } from "./DataNotice";
 import { eastCenter } from "./district";
-import { Count, useEntrance } from "./Motion";
+import { Count, Glide, useEntrance } from "./Motion";
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
@@ -36,6 +38,7 @@ import {
   inKarachi,
   metres,
   stamp,
+  status,
   type Layer,
   type Point,
 } from "./demo/fixtures";
@@ -45,9 +48,11 @@ const icons = { Water: Droplet, Shade: Umbrella, Waste: TriangleAlert, Cleanups:
 const layers = Object.keys(icons) as Layer[];
 
 export function CityMap() {
-  const { camps, events, publicReports, live, setDestination } = usePreview();
+  const { camps: records, events, publicReports, live, setDestination } = usePreview();
   const [filters, setFilters] = useState<Layer[]>(["Water", "Shade"]);
+  const [sort, setSort] = useState("Recommended");
   const [query, setQuery] = useState("");
+  const { camps } = stationTotals(records);
   const [selected, setSelected] = useState("");
   const [origin, setOrigin] = useState<Point>();
   const [showList, setShowList] = useState(false);
@@ -79,6 +84,7 @@ export function CityMap() {
       ...camp,
       layer: water || (!shade && unknownWater) ? "Water" : "Shade",
       inactive: !eligible,
+      detail: status(camp) + " · " + checkLabel(camp),
     });
   }
   if (filters.includes("Waste")) {
@@ -122,6 +128,9 @@ export function CityMap() {
         distance(origin ?? eastCenter, a.point) - distance(origin ?? eastCenter, b.point) ||
         a.id.localeCompare(b.id),
     );
+  if (sort === "Name") results.sort((a, b) => a.name.localeCompare(b.name));
+  if (sort === "Distance")
+    results.sort((a, b) => distance(origin ?? eastCenter, a.point) - distance(origin ?? eastCenter, b.point));
   const current = results.find((item) => item.id === selected);
   const camp = camps.find((item) => item.id === current?.id);
   const issue = publicReports.find((item) => item.id === current?.id);
@@ -129,17 +138,66 @@ export function CityMap() {
 
   useEntrance(root, filters.join() + fresh + showList, ".result");
   useEntrance(root, current?.id ?? "", ".details");
+  // Live refresh can remove a place while focus is inside its detail panel.
+  // Keep focus on active filters if the user is already working elsewhere.
+  const selectionMissing = Boolean(selected && !current);
+  useEffect(() => {
+    if (!selectionMissing) return;
+    const frame = requestAnimationFrame(() => {
+      setSelected("");
+      lastFocus.current = null;
+      if (document.activeElement !== document.body || !document.hasFocus()) return;
+      const directory = root.current?.querySelector(".directory");
+      const next = directory?.querySelector<HTMLElement>("[data-place]") ?? directory?.querySelector("h2");
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selectionMissing]);
+  const returnList = useRef(false);
+  const [expanded, setExpanded] = useState(false);
+  const [sheet, setSheet] = useState(true);
   function close() {
+    const trigger = lastFocus.current;
+    const originId = selected;
     setSelected("");
-    const returnTarget = lastFocus.current?.getClientRects().length
-      ? lastFocus.current
-      : root.current?.querySelector<HTMLElement>(".mobile-switch");
-    requestAnimationFrame(() => returnTarget?.focus({ preventScroll: true }));
+    setShowList(returnList.current);
     lastFocus.current = null;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const container = root.current;
+        if (!container || container.querySelector(".details")) return;
+        const fallback =
+          container.querySelector<HTMLElement>('[data-place="' + CSS.escape(originId) + '"]') ??
+          container.querySelector<HTMLElement>(".directory h2");
+        const marker = trigger?.classList.contains("leaflet-marker-icon");
+        const bounds = trigger?.getBoundingClientRect();
+        const plane = trigger?.closest(".map-canvas")?.getBoundingClientRect();
+        const onMap =
+          plane &&
+          bounds &&
+          bounds.top >= plane.top &&
+          bounds.bottom <= plane.bottom &&
+          bounds.left >= plane.left &&
+          bounds.right <= plane.right;
+        const target =
+          trigger?.isConnected && trigger.getClientRects().length && (!marker || onMap) ? trigger : fallback;
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      }),
+    );
   }
-  function choose(id: string) {
-    if (!selected && document.activeElement instanceof HTMLElement)
-      lastFocus.current = document.activeElement;
+  function choose(id: string, trigger?: HTMLElement) {
+    if (!selected || trigger) {
+      lastFocus.current =
+        trigger ??
+        (document.activeElement instanceof HTMLElement &&
+        document.activeElement.closest(".leaflet-marker-icon")
+          ? document.activeElement
+          : null);
+      returnList.current = showList;
+    }
+    setSheet(true);
     setSelected(id);
     setShowList(false);
     setPicking(false);
@@ -147,10 +205,12 @@ export function CityMap() {
     setError("");
   }
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || showList) return;
     root.current?.querySelector<HTMLElement>(".map-space")?.scrollIntoView({ block: "nearest" });
-    root.current?.querySelector<HTMLButtonElement>(".details button")?.focus({ preventScroll: true });
-  }, [selected]);
+    root.current
+      ?.querySelector<HTMLButtonElement>(".details [aria-label='Close details']")
+      ?.focus({ preventScroll: true });
+  }, [selected, showList]);
   function pick(point: Point) {
     if (!inKarachi(point)) return setError("Choose a point inside the Karachi demo area.");
     setShowList(false);
@@ -160,6 +220,7 @@ export function CityMap() {
     setPicking(false);
   }
   function reset() {
+    setSort("Recommended");
     setShowList(false);
     setFilters(["Water", "Shade"]);
     setQuery("");
@@ -181,10 +242,16 @@ export function CityMap() {
   return (
     <div
       ref={root}
-      className={["explorer", showList ? "list-mode" : "", current ? "has-selection" : ""].join(" ")}
+      className={[
+        "explorer",
+        expanded ? "wide-map" : "",
+        showList ? "list-mode" : "",
+        current ? "has-selection" : "",
+      ].join(" ")}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           if (selected) close();
+          else setExpanded(false);
           setLegend(false);
           setPicking(false);
           setError("");
@@ -192,7 +259,10 @@ export function CityMap() {
       }}
     >
       <div className="row between overview-title">
-        <h1>City overview</h1>
+        <div>
+          <h1>City overview</h1>
+          <small className="scope-note">Karachi · Citywide totals</small>
+        </div>
         <Link className="btn" href="/reports/new">
           <Plus size={18} />
           Report an issue
@@ -246,31 +316,35 @@ export function CityMap() {
         <div className="finder">
           <div className="row between">
             <h2>Relief map</h2>
-            <div className="row">
+            <div className="row wrap">
+              <button
+                className="plain expand-map"
+                aria-pressed={expanded}
+                onClick={() => {
+                  setExpanded(!expanded);
+                  setShowList(false);
+                }}
+              >
+                {expanded ? "Exit map" : "Expand"}
+              </button>
               <button className="plain" onClick={reset}>
                 <RotateCcw size={15} />
                 Reset
               </button>
-              <button
-                className="mobile-switch"
-                aria-pressed={showList}
-                onClick={() => {
-                  setShowList(!showList);
-                  setSelected("");
-                }}
-              >
-                {showList ? (
-                  <>
-                    <Map size={18} />
-                    Show map
-                  </>
-                ) : (
-                  <>
-                    <List size={18} />
-                    View list ({results.length})
-                  </>
-                )}
-              </button>
+              <Glide className="view-switch" selected={showList ? "list" : "map"}>
+                <button aria-pressed={!showList} aria-label="Show map" onClick={() => setShowList(false)}>
+                  <Map size={15} />
+                  Map
+                </button>
+                <button
+                  aria-pressed={showList}
+                  aria-label={`View list (${results.length})`}
+                  onClick={() => setShowList(true)}
+                >
+                  <List size={15} />
+                  List ({results.length})
+                </button>
+              </Glide>
             </div>
           </div>
           <div className="map-search">
@@ -281,6 +355,12 @@ export function CityMap() {
                 aria-label="Search places and areas"
                 placeholder="Search a station or area"
                 value={query}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setQuery("");
+                  }
+                }}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setSelected("");
@@ -288,6 +368,17 @@ export function CityMap() {
               />
             </label>
             <Locate onPoint={pick} />
+            <label className="row fresh-switch">
+              <input
+                type="checkbox"
+                checked={fresh}
+                onChange={(e) => {
+                  setFresh(e.target.checked);
+                  setSelected("");
+                }}
+              />
+              Fresh only
+            </label>
           </div>
           <div className="layer-bar" aria-label="Map layers" role="group">
             {layers.map((layer) => {
@@ -304,17 +395,6 @@ export function CityMap() {
                 </button>
               );
             })}
-            <label className="row">
-              <input
-                type="checkbox"
-                checked={fresh}
-                onChange={(e) => {
-                  setFresh(e.target.checked);
-                  setSelected("");
-                }}
-              />
-              Fresh only
-            </label>
           </div>
           {filters.includes("Waste") && (
             <details className="waste-filters">
@@ -443,13 +523,19 @@ export function CityMap() {
               <section
                 key={current.id}
                 className="details"
+                data-expanded={sheet}
                 onTouchStart={(e) => {
                   swipeStart.current =
                     e.currentTarget.scrollTop === 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
                 }}
                 onTouchEnd={(e) => {
-                  if (swipeStart.current !== null && e.changedTouches[0].clientY - swipeStart.current > 60)
-                    close();
+                  if (swipeStart.current !== null) {
+                    const delta = e.changedTouches[0].clientY - swipeStart.current;
+                    if (delta > 60) {
+                      if (sheet) setSheet(false);
+                      else close();
+                    } else if (delta < -60) setSheet(true);
+                  }
                   swipeStart.current = null;
                 }}
                 aria-label="Selected place"
@@ -457,6 +543,13 @@ export function CityMap() {
               >
                 <div className="row between">
                   <h2>{current.name}</h2>
+                  <button
+                    className="plain sheet-toggle"
+                    aria-expanded={sheet}
+                    onClick={() => setSheet(!sheet)}
+                  >
+                    {sheet ? "Less" : "More"}
+                  </button>
                   <button className="icon-button" aria-label="Close details" onClick={close}>
                     <X />
                   </button>
@@ -493,9 +586,13 @@ export function CityMap() {
                           : "Check availability before visiting."}
                       </p>
                     )}
-                    <Link className="btn" href="/trip" onClick={() => setDestination(camp)}>
+                    <Link
+                      className="btn"
+                      href="/trip"
+                      onClick={() => setDestination(waterStatus(camp) === "Available" ? camp : undefined)}
+                    >
                       <Route size={18} />
-                      Plan a trip
+                      {waterStatus(camp) === "Available" ? "Plan a trip" : "Find other water"}
                     </Link>
                   </>
                 )}
@@ -525,7 +622,12 @@ export function CityMap() {
       <aside className="insights">
         <WeatherCard />
         {ready ? (
-          <StationChart camps={camps} />
+          <>
+            <StationChart camps={camps} />
+            <div className="panel city-resources">
+              <Resources camps={camps} />
+            </div>
+          </>
         ) : (
           <DataNotice loading={!dataError}>
             {dataError ? "Station chart unavailable" : "Loading stations…"}
@@ -534,9 +636,17 @@ export function CityMap() {
       </aside>
       <section className="directory panel">
         <div className="row between wrap">
-          <h2 aria-live="polite">
+          <h2 tabIndex={-1} aria-live="polite">
             <Count value={results.length} /> nearby {results.length === 1 ? "place" : "places"}
           </h2>
+          <label className="sort-row">
+            Sort by{" "}
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option>Recommended</option>
+              <option>Name</option>
+              <option>Distance</option>
+            </select>
+          </label>
           <small>Straight-line from {origin ? "your pin" : "PECHS"} · Fresh checks under 30 min</small>
         </div>
         {live && !results.length && live.data.relief.status === "loading" && (
@@ -564,7 +674,8 @@ export function CityMap() {
                     <button
                       className="row"
                       aria-pressed={item.id === selected}
-                      onClick={() => choose(item.id)}
+                      data-place={item.id}
+                      onClick={(e) => choose(item.id, e.currentTarget)}
                     >
                       <span className={"place-icon " + item.layer}>
                         <Icon size={18} />

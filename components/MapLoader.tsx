@@ -7,6 +7,7 @@ import type { Layer, Place, Point } from "./demo/fixtures";
 export interface MapItem extends Place {
   layer: Layer;
   inactive?: boolean;
+  detail?: string;
 }
 
 export interface MapProps {
@@ -28,7 +29,7 @@ export interface MapProps {
 export const MapLoader = dynamic<MapProps>(() => import("./ReliefMap"), {
   ssr: false,
   loading: () => (
-    <div className="map-frame map-loading" role="status">
+    <div aria-busy="true" className="map-frame map-loading" role="status">
       Loading Karachi map…
     </div>
   ),

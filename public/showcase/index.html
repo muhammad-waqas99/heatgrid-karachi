@@ -1277,6 +1277,7 @@ footer.wrap {
   }
 }
 </style>
+<link rel="stylesheet" href="/showcase/navigation.css">
 </head>
 <body>
 <svg width="0" height="0" class="symbols" aria-hidden="true"><defs><symbol id="i-arrow-right" viewBox="0 0 24 24">
@@ -1456,12 +1457,12 @@ footer.wrap {
 </div>
 </div></header>
 <main>
-<section class="wrap hero" aria-labelledby="heading">
+<section data-page="overview" class="wrap hero" aria-labelledby="heading">
 <div class="copy">
-<h1 id="heading"></h1>
-<p id="intro"></p>
-<div id="fact" aria-live="polite"><div id="symbol"></div><div><strong></strong><span></span></div></div>
-<div class="actions"><button class="primary" id="continue"></button><button class="outline" id="inspect"></button></div>
+<h1 id="heading">HeatGrid<br><span>Karachi<i></i></span></h1>
+<p id="intro">Where can you stop for water on a hot day? HeatGrid would help Karachi riders and residents find water and shade, report waste and join cleanups on one map.</p>
+<div hidden id="fact" aria-live="polite"><div id="symbol"></div><div><strong></strong><span></span></div></div>
+<div class="actions"><button class="primary" id="continue">Start the story</button><button class="outline" id="inspect">City map</button></div>
 </div>
 <div class="model">
 <div class="scene">
@@ -1474,7 +1475,8 @@ footer.wrap {
 </section>
 </main>
 <footer class="wrap">
-<div class="status"><div id="count"></div><div id="track"></div><span id="current" aria-live="polite"></span></div>
+<details class="live-app-links"><summary>Open HeatGrid app</summary><div role="navigation"></div></details>
+<div class="status"><div id="count">01<small> / 05</small></div><div id="track"></div><span id="current" aria-live="polite"></span></div>
 <div class="bottomTools"><span class="simulated"></span>
 <button id="prev" class="round" aria-label="Previous section"><svg aria-hidden="true" class="icon"><use href="#i-arrow-left"></use></svg></button>
 <button id="next" class="round" aria-label="Next section"><svg aria-hidden="true" class="icon"><use href="#i-arrow-right"></use></svg></button></div></footer>

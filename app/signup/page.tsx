@@ -1,3 +1,4 @@
+import {Identity} from "@/components/Controls";
 import Link from "next/link";
 import { ScreenHeading } from "@/components/ScreenHeading";
 
@@ -8,7 +9,7 @@ export default function SignUpPage() {
     <>
       <ScreenHeading section="Account" title="Get a citizen account" />
       <section className="panel stack account-help">
-        <h2>Account access by invitation</h2>
+        <Identity/><h2>Account access by invitation</h2>
         <p>
           The HeatGrid team issues confirmed accounts for the pilot. Ask your pilot coordinator to
           set up a citizen account.

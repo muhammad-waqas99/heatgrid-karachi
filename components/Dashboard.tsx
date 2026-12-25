@@ -59,7 +59,7 @@ export function RecordTable({
   );
 }
 
-export function StationChart({ camps }: { camps: Station[] }) {
+export function StationChart({ camps, onStatus }: { camps: Station[]; onStatus?: (status: string) => void }) {
   const groups = [
     { label: "Open", status: "open", color: "var(--chart-teal)" },
     { label: "Temporary", status: "temporary", color: "var(--chart-gold)" },
@@ -114,7 +114,16 @@ export function StationChart({ camps }: { camps: Station[] }) {
                 }
               >
                 <i style={{ background: color }} />
-                {label}
+                {onStatus ? (
+                  <button
+                    className="plain"
+                    onClick={() => onStatus(groups.find((g) => g.label === label)!.status)}
+                  >
+                    {label}
+                  </button>
+                ) : (
+                  label
+                )}
                 <b>{count}</b>
               </li>
             ))}

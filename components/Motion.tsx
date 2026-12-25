@@ -67,3 +67,40 @@ export function usePlot(scope: RefObject<HTMLElement | null>, key: string) {
     { scope, dependencies: [key], revertOnUpdate: true },
   );
 }
+
+export function Glide({
+  selected,
+  children,
+  className = "",
+}: {
+  selected: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const group = useRef<HTMLDivElement>(null);
+  useGSAP(
+    () => {
+      const node = group.current;
+      if (!node) return;
+      const measure = () => {
+        const active = node.querySelector<HTMLElement>('[aria-pressed="true"]');
+        if (!active) return;
+        node.style.setProperty("--x", active.offsetLeft + "px");
+        node.style.setProperty("--y", active.offsetTop + "px");
+        node.style.setProperty("--w", active.offsetWidth + "px");
+        node.style.setProperty("--h", active.offsetHeight + "px");
+      };
+      const observer = new ResizeObserver(measure);
+      observer.observe(node);
+      node.querySelectorAll("button").forEach((b) => observer.observe(b));
+      measure();
+      return () => observer.disconnect();
+    },
+    { scope: group, dependencies: [selected], revertOnUpdate: true },
+  );
+  return (
+    <div ref={group} className={"tabs glide " + className}>
+      {children}
+    </div>
+  );
+}

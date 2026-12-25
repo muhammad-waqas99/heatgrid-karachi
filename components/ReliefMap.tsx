@@ -124,6 +124,9 @@ export default function ReliefMap({
   const markers = useRef(new Map<string, { marker: L.Marker; key: string }>());
   const [tileStatus, setTileStatus] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const refitRoute = useEffectEvent(()=>{
+    if(route?.length && route.every(inKarachi)) instance.current?.fitBounds([...route,...(pins??[])],{padding:[38,40],animate:false});
+  });
   const initialize = useEffectEvent((node: HTMLDivElement) => createMap(node, east, citywide, focus, route));
   const pick = useEffectEvent((point: Point) => onPin?.(point));
   const movePin = useEffectEvent((index: number, point: Point) => onPinMove?.(index, point));
@@ -138,7 +141,10 @@ export default function ReliefMap({
     instance.current = map;
     const registry = markers.current;
     map.on("click", ({ latlng }) => pick([latlng.lat, latlng.lng]));
-    const observer = new ResizeObserver(() => map.invalidateSize({ animate: false }));
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize({animate:false});
+      refitRoute();
+    });
     observer.observe(container.current);
     return () => {
       observer.disconnect();
@@ -250,7 +256,8 @@ export default function ReliefMap({
       const active = selected === item.id;
       const node = marker.getElement();
       node?.classList.toggle("chosen", active);
-      node?.setAttribute("aria-label", item.name + ", " + item.layer);
+      node?.setAttribute("role",interactive ? "button" : "img");
+      node?.setAttribute("aria-label", item.name + ", " + item.layer + (item.detail ? ", "+item.detail : ""));
       if (interactive) node?.setAttribute("aria-pressed", String(active));
       marker.setZIndexOffset(active ? 1000 : 0);
       if (active) marker.openTooltip();
@@ -341,6 +348,7 @@ export default function ReliefMap({
     }
   });
   const focusKey = focus?.join();
+
   useEffect(() => setViewport(), [citywide, east, focusKey, route, selected, recenter]);
 
   return (

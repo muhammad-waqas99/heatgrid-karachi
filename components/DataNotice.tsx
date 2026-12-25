@@ -37,7 +37,7 @@ export function Caption() {
   if (!live)
     return (
       <>
-        <span className="demo-tag">Demo preview</span> Changes reset on refresh
+        Changes reset on refresh
       </>
     );
   const { connection, lastSyncedAt } = live.data.sync;

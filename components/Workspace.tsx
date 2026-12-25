@@ -1,6 +1,8 @@
 "use client";
 
-import { ChevronRight, UserRound, Tent, ClipboardList, LockKeyhole } from "lucide-react";
+import { Identity } from "./Controls";
+import { useState } from "react";
+import { LockKeyhole, ChevronRight, UserRound, Tent, ClipboardList } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode } from "react";
@@ -24,14 +26,13 @@ export function Gate({ name, children }: { name: Workspace; children: ReactNode 
   const pathname = usePathname();
   if (live) {
     const { session, error } = live.auth;
-    if (session.status === "loading")
-      return <DataNotice loading>Checking account access…</DataNotice>;
+    if (session.status === "loading") return <DataNotice loading>Checking account access…</DataNotice>;
     if (workspace === name) return children;
     return (
       <>
         <ScreenHeading section="Account" title={name + " access required"} />
         <section className="panel stack gate">
-          <LockKeyhole />
+          <Identity />
           <p>
             {error?.message ??
               (session.status === "guest"
@@ -50,7 +51,7 @@ export function Gate({ name, children }: { name: Workspace; children: ReactNode 
     <>
       <ScreenHeading section="Account" title={name + " access required"} />
       <section className="panel stack gate">
-        <LockKeyhole />
+        <Identity />
         <p>Open the {name.toLowerCase()} preview to explore this screen with sample data.</p>
         <div className="row wrap">
           <button className="btn" onClick={() => setWorkspace(name)}>
@@ -76,6 +77,7 @@ function DemoAccount() {
     <>
       <ScreenHeading section="Account" title={workspace ? workspace + " preview" : "Sign in"} />
       <div className="split account">
+        <Identity />
         <section className="stack panel">
           <h2>Explore the demo</h2>
           <p>
@@ -116,8 +118,8 @@ function DemoAccount() {
           <LockKeyhole size={26} />
           <h2>Account access</h2>
           <p>
-            Account sign-in is offline. You can still browse the city map, check cleanup events and
-            read the safety guide.
+            Account sign-in is offline. You can still browse the city map, check cleanup events and read the
+            safety guide.
           </p>
           <Link className="text-link" href="/signup">
             Getting a citizen account
@@ -137,6 +139,7 @@ function DemoAccount() {
 export function Account({ next }: { next?: string }) {
   const { live } = usePreview();
   const router = useRouter();
+  const [reveal, setReveal] = useState(false);
   if (!live) return <DemoAccount />;
   const { session, error, signIn, signOut, isSubmitting } = live.auth;
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -149,17 +152,21 @@ export function Account({ next }: { next?: string }) {
     if (!result.ok) return;
     const role = result.data.profile.role;
     const citizenTarget =
-      typeof next === "string" &&
-      (next === "/reports/new" || /^\/cleanups\/[0-9a-f-]{36}$/i.test(next));
+      typeof next === "string" && (next === "/reports/new" || /^\/cleanups\/[0-9a-f-]{36}$/i.test(next));
     router.replace(role === "citizen" && citizenTarget ? next : roleHomePaths[role]);
   }
   return (
     <>
       <ScreenHeading
         section="Account"
-        title={session.status === "authenticated" || session.status === "profile_missing" ? "Your account" : "Sign in"}
+        title={
+          session.status === "authenticated" || session.status === "profile_missing"
+            ? "Your account"
+            : "Sign in"
+        }
       />
       <div className="split account">
+        <Identity />
         <section className="panel stack">
           {session.status === "loading" ? (
             <DataNotice loading>Checking your session…</DataNotice>
@@ -185,8 +192,22 @@ export function Account({ next }: { next?: string }) {
               </label>
               <label className="field">
                 Password
-                <input name="password" type="password" autoComplete="current-password" required />
+                <input
+                  id="account-password"
+                  name="password"
+                  type={reveal ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                />
               </label>
+              <button
+                className="plain reveal"
+                type="button"
+                aria-controls="account-password"
+                onClick={() => setReveal(!reveal)}
+              >
+                {reveal ? "Hide password" : "Show password"}
+              </button>
               <button className="btn" disabled={isSubmitting}>
                 {isSubmitting ? "Signing in…" : "Sign in"}
               </button>

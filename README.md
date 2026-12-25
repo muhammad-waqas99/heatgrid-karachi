@@ -8,7 +8,9 @@
 
 A Karachi-focused platform connecting heat relief, private waste reporting, volunteer cleanups and station operations.
 
-[Live application](https://heatgrid-karachi.vercel.app/) · [Interactive showcase](https://heatgrid-karachi.vercel.app/showcase)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Open_App-2563EB?style=for-the-badge&logo=vercel&logoColor=white)](https://heatgrid-karachi.vercel.app/)
+[![Showcase](https://img.shields.io/badge/Showcase-Explore-0F766E?style=for-the-badge&logo=threedotjs&logoColor=white)](https://heatgrid-karachi.vercel.app/showcase)
+[![Video Demo](https://img.shields.io/badge/Video_Demo-Watch_on_YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/83hU0b3sxoI)
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)

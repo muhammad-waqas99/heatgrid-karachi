@@ -1,3 +1,4 @@
+import { freshMinutes, staleMinutes } from "@/lib/engine/stations";
 import { createDevelopmentFixtures } from "@/lib/fixtures/development";
 import {
   reportCategories,
@@ -172,7 +173,7 @@ export function available(station: Station) {
     !station.syncStale &&
     station.open &&
     station.age !== null &&
-    station.age < 30 &&
+    station.age < freshMinutes &&
     (station.water === true || station.shade === true)
   );
 }
@@ -182,6 +183,6 @@ export function status(station: Station) {
   if (station.state === "temporary") return "Temporary";
   if (!station.open) return "Closed";
   if (station.age === null) return "Unconfirmed";
-  if (station.syncStale || station.age >= 60) return "Stale";
-  return station.age >= 30 ? "Check first" : "Open";
+  if (station.syncStale || station.age >= staleMinutes) return "Stale";
+  return station.age >= freshMinutes ? "Check first" : "Open";
 }

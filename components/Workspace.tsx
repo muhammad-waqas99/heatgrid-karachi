@@ -21,7 +21,7 @@ const routes = { Citizen: "/my-activity", Operator: "/operator", Admin: "/admin"
 const icons = { Citizen: UserRound, Operator: Tent, Admin: ClipboardList };
 const descriptions = {
   Citizen: "Track reports and joined cleanups",
-  Operator: "Confirm resources at your station",
+  Operator: "Confirm station status and resources",
   Admin: "Review issues and coordinate events",
 };
 type Workspace = keyof typeof routes;

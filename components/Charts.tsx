@@ -1,4 +1,5 @@
 "use client";
+import { freshMinutes, staleMinutes } from "@/lib/engine/stations";
 import { DataTableDrawer } from "./Disclosure";
 
 import { useRef } from "react";
@@ -252,9 +253,21 @@ export function Analytics({
         unit="stations"
         total={camps.length}
         rows={[
-          ["Under 30 min", camps.filter((c) => c.age !== null && c.age < 30).length, "teal"],
-          ["30–59 min", camps.filter((c) => c.age !== null && c.age >= 30 && c.age < 60).length, "gold"],
-          ["60 min or more", camps.filter((c) => c.age !== null && c.age >= 60).length, "rust"],
+          [
+            "Under " + freshMinutes + " min",
+            camps.filter((c) => c.age !== null && c.age < freshMinutes).length,
+            "teal",
+          ],
+          [
+            freshMinutes + "–" + (staleMinutes - 1) + " min",
+            camps.filter((c) => c.age !== null && c.age >= freshMinutes && c.age < staleMinutes).length,
+            "gold",
+          ],
+          [
+            staleMinutes + " min or more",
+            camps.filter((c) => c.age !== null && c.age >= staleMinutes).length,
+            "rust",
+          ],
           ["Unknown", camps.filter((c) => c.age === null).length, "grey"],
         ]}
       />

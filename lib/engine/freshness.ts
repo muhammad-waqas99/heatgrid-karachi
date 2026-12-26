@@ -1,3 +1,4 @@
+import { freshMinutes, staleMinutes } from "./stations";
 import type { PublicStation, StationFreshness, Timestamp } from "../types";
 
 const minuteMs = 60_000;
@@ -16,8 +17,8 @@ export function getStationFreshness(checkedAt: Timestamp | null, nowMs = Date.no
   if (elapsed === null) return { state: "unconfirmed", ageMinutes: null };
 
   const ageMinutes = elapsed / minuteMs;
-  if (ageMinutes < 30) return { state: "confirmed", ageMinutes };
-  if (ageMinutes < 60) return { state: "aging", ageMinutes };
+  if (ageMinutes < freshMinutes) return { state: "confirmed", ageMinutes };
+  if (ageMinutes < staleMinutes) return { state: "aging", ageMinutes };
   return { state: "stale", ageMinutes };
 }
 

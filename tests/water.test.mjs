@@ -30,8 +30,9 @@ test("Water checks do not confuse shade with water or stale with unknown", () =>
   for (const [update, reason] of [
     [{ water: false }, "No water"],
     [{ water: null }, "Water unknown"],
-    [{ age: 30 }, "Check first"],
-    [{ age: 60 }, "Stale check"],
+    [{ age: 30 }, "Available"],
+    [{ age: 60 }, "Check first"],
+    [{ age: 120 }, "Stale check"],
     [{ age: null }, "Check time unknown"],
     [{ state: "temporary" }, "Temporary closure"],
     [{ syncStale: true }, "Stale check"],
@@ -42,7 +43,7 @@ test("Dashboard totals deduplicate shared stations and preserve multi-service co
   const { camps, water, shade } = stationTotals([...stations, ...stations]);
   assert.deepEqual(
     [camps.length, camps.filter((c) => c.water).length, camps.filter((c) => c.shade).length, water, shade],
-    [12, 8, 8, 5, 6],
+    [12, 8, 8, 6, 7],
   );
   assert.deepEqual(
     ["open", "temporary", "closed", "unconfirmed"].map((k) => camps.filter((c) => c.state === k).length),

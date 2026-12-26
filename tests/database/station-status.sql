@@ -13,18 +13,30 @@ insert into public.profiles (user_id, role, station_id) values
 insert into public.inventory (station_id, item, qty, low_qty)
 values ('81000000-0000-4000-8000-000000000010', 'ors_sachet', 0, 2);
 
+insert into auth.users(id) values ('81000000-0000-4000-8000-000000000003');
+insert into public.profiles(user_id,role) values ('81000000-0000-4000-8000-000000000003','citizen');
 set local role authenticated;
+select pg_catalog.set_config('request.jwt.claims', '{"sub":"81000000-0000-4000-8000-000000000003"}', true);
+do $test$
+begin
+  perform public.confirm_station('81000000-0000-4000-8000-000000000011', 1, 'open', true, false, true, false, null);
+  raise exception 'Citizen confirmed a station';
+exception when insufficient_privilege then null;
+end
+$test$;
 select pg_catalog.set_config('request.jwt.claims', '{"sub":"81000000-0000-4000-8000-000000000001"}', true);
 
 do $$
 declare
   saved public.stations;
 begin
-  begin
-    perform public.confirm_station('81000000-0000-4000-8000-000000000011', 1, 'open', true, false, true, false, null);
-    raise exception 'Cross-station confirmation succeeded';
-  exception when sqlstate '42501' then null;
-  end;
+  select * into saved from public.confirm_station(
+    '81000000-0000-4000-8000-000000000011', 1, 'open', true, false, true, false, null
+  );
+  if saved.version <> 2 or saved.id <> '81000000-0000-4000-8000-000000000011'
+     or saved.water is distinct from true or saved.checked_at is null then
+    raise exception 'Cross-station check did not update the selected station';
+  end if;
 
   begin
     perform public.confirm_station('81000000-0000-4000-8000-000000000010', 1, 'open', true, true, true, false, null);

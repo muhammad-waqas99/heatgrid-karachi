@@ -1,4 +1,5 @@
 "use client";
+import { freshMinutes } from "@/lib/engine/stations";
 import {StationStrip} from "./StationStrip";
 import { AnimatedDisclosure } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
@@ -716,7 +717,7 @@ export function CityMap() {
               update={setSort}
             />
           </div>
-          <small>Straight-line from {origin ? "your pin" : "PECHS"} · Fresh checks under 30 min</small>
+          <small>Straight-line from {origin ? "your pin" : "PECHS"} · Fresh checks under {freshMinutes} min</small>
         </div>
         {live && !results.length && live.data.relief.status === "loading" && (
           <Handoff loading kind="stations">

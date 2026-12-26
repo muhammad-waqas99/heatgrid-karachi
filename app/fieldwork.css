@@ -91,6 +91,31 @@
 .near-stop .proximity {
   grid-column: 1/-1;
 }
+.route-checks h3 {
+  font-size: 14px;
+  margin-top: 6px;
+}
+.route-checks > small {
+  display: block;
+  margin: 4px 0 10px;
+}
+.route-checks .water-actions {
+  grid-column: 1 / -1;
+}
+.operator-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+}
+.operator-picker .field {
+  flex: 1 1 290px;
+  min-width: 0;
+}
+.operator-picker small {
+  flex: 1 1 230px;
+}
 .near-stop b {
   white-space: nowrap;
   color: var(--brand);

@@ -1,13 +1,16 @@
 import type { Station } from "../../components/demo/fixtures";
 
+export const freshMinutes = 60;
+export const staleMinutes = 120;
+
 export function waterStatus(c: Station) {
   if (c.state === "temporary") return "Temporary closure";
   if (c.state === "unconfirmed") return "Unconfirmed status";
   if (!c.open || c.state !== "open") return "Closed";
   if (!c.water) return c.water === false ? "No water" : "Water unknown";
   if (c.age === null || c.age < 0) return "Check time unknown";
-  if (c.syncStale || c.age >= 60) return "Stale check";
-  return c.age >= 30 ? "Check first" : "Available";
+  if (c.syncStale || c.age >= staleMinutes) return "Stale check";
+  return c.age >= freshMinutes ? "Check first" : "Available";
 }
 
 export function rankWater<T extends { camp: Station; distanceM?: number }>(rows: T[]) {
@@ -23,7 +26,7 @@ export function rankWater<T extends { camp: Station; distanceM?: number }>(rows:
 export function stationTotals(records: Station[]) {
   const camps = [...new Map(records.map((c) => [c.id, c])).values()];
   const fresh = camps.filter(
-    (c) => c.state === "open" && c.open && !c.syncStale && c.age !== null && c.age >= 0 && c.age < 30,
+    (c) => c.state === "open" && c.open && !c.syncStale && c.age !== null && c.age >= 0 && c.age < freshMinutes,
   );
   return { camps, water: fresh.filter((c) => c.water).length, shade: fresh.filter((c) => c.shade).length };
 }

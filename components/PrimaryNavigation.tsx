@@ -27,7 +27,7 @@ const destinations = [
 
 const portals = {
   Citizen: { label: "My activity", href: "/my-activity", icon: ClipboardList },
-  Operator: { label: "My station", href: "/operator", icon: Tent },
+  Operator: { label: "Stations", href: "/operator", icon: Tent },
   Admin: { label: "City operations", href: "/admin", icon: LayoutDashboard },
 };
 

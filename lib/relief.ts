@@ -26,7 +26,7 @@ const unauthenticated = {
 const forbidden = {
   code: "forbidden",
   status: 403,
-  message: "This action is limited to the operator assigned to this station.",
+  message: "Your account does not have permission to manage this station.",
 } satisfies ContractError;
 const invalidInput = {
   code: "invalid_input",

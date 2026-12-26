@@ -372,6 +372,18 @@ try {
     await btn("Close details").waitFor();
     console.log("drag and keys pass");
   }
+  await open("/operator");
+  await button("Open operator preview").click();
+  await button("Choose station").click();
+  assert.equal(await page.getByRole("option").count(), 12);
+  await page.getByRole("option").filter({ hasText: "Numaish" }).click();
+  await page.getByLabel("Station open").uncheck();
+  await button("Update demo station").click();
+  for (const name of ["Saddar Relief", "Numaish"]) {
+    await button("Choose station").click();
+    await page.getByRole("option").filter({ hasText: name }).click();
+    assert.equal(await page.getByLabel("Station open").isChecked(), name !== "Numaish");
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

@@ -35,7 +35,7 @@ HeatGrid Karachi brings three connected journeys into one application.
 2. Report a public cleanliness issue while keeping the reporter's exact pin and evidence private.
 3. Turn a verified report into a cleanup with volunteers, capacity checks and resolution tracking.
 
-Citizens use a shared city map and personal activity workspace. Camp operators keep their assigned station's availability and supplies current. Administrators moderate reports, organize cleanups and coordinate resources.
+Citizens use a shared city map and personal activity workspace. Camp operators can confirm status and resources across stations after migration 018. They manage stock only at their assigned station. Administrators moderate reports, organize cleanups and coordinate resources.
 
 The deployed application connects to Supabase. Its stations, planning inputs and demonstration records are simulated and labelled for evaluation.
 

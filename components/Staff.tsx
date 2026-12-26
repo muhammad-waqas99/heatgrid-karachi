@@ -1,6 +1,7 @@
 "use client";
+import { staleMinutes } from "@/lib/engine/stations";
 import { AnimatedDisclosure } from "./Disclosure";
-import {CustomSelect} from "./CustomSelect";
+import { CustomSelect, SearchableCombobox } from "./CustomSelect";
 
 import { createCleanup, getCleanupRoster, manageCleanup, reviewReport } from "@/lib/city";
 import type { CleanupParticipant } from "@/lib/database.types";
@@ -34,11 +35,24 @@ import { ScreenHeading } from "./ScreenHeading";
 
 export function Operator() {
   const { camps, setCamps, assignedId, live } = usePreview();
-  const camp = camps.find((item) => item.id === assignedId);
+  const [selectedId, select] = useState<string>();
+  const camp =
+    camps.find((item) => item.id === (selectedId ?? assignedId)) ?? (!selectedId ? camps[0] : undefined);
+  const assigned = camp?.id === assignedId;
   const [saved, setSaved] = useState(false);
   const mutation = useMutation();
   if (!camp && live?.data.relief.status === "loading") return null;
-  if (!camp) return <p role="alert">No assigned station found.</p>;
+  if (!camp)
+    return (
+      <p role="alert">
+        Station unavailable.{" "}
+        {selectedId && (
+          <button className="plain" onClick={() => select(undefined)}>
+            Return to station list
+          </button>
+        )}
+      </p>
+    );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -63,14 +77,14 @@ export function Operator() {
             aid: resources("aid"),
           }),
         live.refresh,
-        "Station status confirmed.",
+        camp.name + " status confirmed.",
       );
       return;
     }
     const checkedAt = Date.now();
     setCamps((previous) =>
       previous.map((item) =>
-        item.id === assignedId
+        item.id === camp?.id
           ? {
               ...item,
               open: data.has("open"),
@@ -88,7 +102,31 @@ export function Operator() {
   }
   return (
     <>
-      <ScreenHeading section="Operator · Assigned station" title={camp.name} />
+      <ScreenHeading section="Operator · Station status" title={camp.name} />
+      <div className="operator-picker panel">
+        <div className="field">
+          <strong>Choose station</strong>
+          <SearchableCombobox
+            label="Choose station"
+            value={camp.id}
+            disabled={mutation.pending}
+            options={camps.map((c) => ({
+              value: c.id,
+              label: c.name,
+              area: c.area + (c.id === assignedId ? " · Assigned" : ""),
+            }))}
+            choose={(id) => {
+              select(id);
+              setSaved(false);
+              mutation.clear();
+            }}
+          />
+        </div>
+        <small>
+          {assigned ? "Assigned station" : "Status and resources only"} · Confirm only what you have checked
+          at this location.
+        </small>
+      </div>
       <div className="station-summary">
         <div>
           <small>Operating status</small>
@@ -129,7 +167,7 @@ export function Operator() {
           </Link>
         </section>
         <form
-          key={camp.record?.version}
+          key={camp.id + ":" + camp.record?.version}
           className="panel stack"
           onSubmit={save}
           onChange={() => {
@@ -155,7 +193,10 @@ export function Operator() {
                 return (
                   <label className="field" key={resource}>
                     {resource === "ors" ? "ORS" : resource === "aid" ? "First aid" : titleCase(resource)}
-                    <CustomSelect name={resource} defaultValue={value == null ? "unknown" : value ? "yes" : "no"}>
+                    <CustomSelect
+                      name={resource}
+                      defaultValue={value == null ? "unknown" : value ? "yes" : "no"}
+                    >
                       <option value="unknown">Unknown</option>
                       <option value="yes">Available</option>
                       <option value="no">Unavailable</option>
@@ -189,13 +230,13 @@ export function Operator() {
           {saved && <p role="status">Updated in this demo. The map now reflects this check.</p>}
         </form>
       </div>
-      {live && camp.record && (
+      {live && assigned && camp.record && (
         <div className="split mt-4">
           <StationDetailsForm station={camp.record} />
           <StationOccupancy key={camp.id} stationId={camp.id} />
         </div>
       )}
-      {live && (
+      {live && assigned && (
         <div className="panel supplies">
           <StockPanel stationId={camp.id} />
         </div>
@@ -512,7 +553,7 @@ export function Admin() {
     (c) =>
       (!area || area === c.area) &&
       (!state || c.state === state) &&
-      (!stale || (c.age !== null && c.age >= 60)) &&
+      (!stale || (c.age !== null && c.age >= staleMinutes)) &&
       (c.name + " " + c.area).toLowerCase().includes(query.trim().toLowerCase()),
   );
   if (sort === "Name") visible.sort((a, b) => a.name.localeCompare(b.name));
@@ -542,7 +583,7 @@ export function Admin() {
           label="Stale checks"
           tone="rust"
           value={
-            stationsReady ? camps.filter((camp) => camp.age !== null && camp.age >= 60).length : undefined
+            stationsReady ? camps.filter((camp) => camp.age !== null && camp.age >= staleMinutes).length : undefined
           }
           detail="At least an hour old"
         />

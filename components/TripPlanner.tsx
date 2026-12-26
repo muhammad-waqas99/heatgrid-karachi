@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { SearchBox } from "./Controls";
 import { SearchableCombobox } from "./CustomSelect";
-import { waterStatus } from "@/lib/engine/stations";
+import { freshMinutes, waterStatus } from "@/lib/engine/stations";
 import { Glide, useEntrance } from "./Motion";
 import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import { getTripRoute } from "@/lib/routing";
@@ -110,6 +110,20 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
     (c.name + " " + c.area).toLowerCase().includes(search.toLowerCase().trim()),
   );
   const available = all.filter((x) => eligible(x.camp));
+  // Show the same water markers as the map, but only routed, confirmed stops can be recommended.
+  const nearbyChecks = base
+    ? all
+        .filter(
+          ({ camp }) =>
+            camp.water &&
+            !same(camp.point, from) &&
+            !same(camp.point, to) &&
+            !trips.some((t) => t.id === camp.id),
+        )
+        .map(({ camp }) => ({ camp, offset: viaOffset(camp, base) }))
+        .filter(({ offset }) => offset <= 300)
+        .sort((a, b) => a.offset - b.offset)
+    : [];
   const ready = !!plan && !invalid;
   useEntrance(results, ready ? pins.join() + mode : "empty", ".station-option,.stop-card");
   useEffect(
@@ -167,15 +181,20 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
     setDone(!data.warning && camps.some(eligible));
     const n = camps.filter(eligible).length;
     if (data.warning) notify(data.warning, "warning");
-    else if (!n) notify(data.base ? "Route ready. No water stations have recent availability confirmation." : "No water stations have recent availability confirmation.", "info");
-    else notify(
-      n +
-        (n === 1 ? " available water station" : " available water stations") +
-        (data.base
-          ? " · " + data.detours.length + (data.detours.length === 1 ? " routed stop" : " routed stops")
-          : ""),
-      "success",
-    );
+    else if (!n)
+      notify(
+        data.base ? "Route ready. No recent water confirmations." : "No recent water confirmations.",
+        "info",
+      );
+    else
+      notify(
+        n +
+          (n === 1 ? " available water station" : " available water stations") +
+          (data.base
+            ? " · " + data.detours.length + (data.detours.length === 1 ? " routed stop" : " routed stops")
+            : ""),
+        "success",
+      );
     requestAnimationFrame(() => {
       const el = results.current;
       if (el && el.getBoundingClientRect().top > innerHeight * 0.66)
@@ -646,7 +665,12 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
         </div>
         <aside className="panel suggestions">
           <h2>
-            <Star size={18} /> {ready && !base ? "Nearest by straight line" : "Recommended stops"}
+            <Star size={18} />{" "}
+            {ready && !base
+              ? "Nearest by straight line"
+              : base && !trips.length
+                ? "Water along your route"
+                : "Recommended stops"}
           </h2>
           <Handoff kind="charts" loading={busy}>
             {!ready ? (
@@ -685,8 +709,10 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
             ) : (
               <>
                 <small>
-                  {base.source === "demo" ? "Fixed sample · " : ""}Fresh water within 300 m of the route,
-                  ranked by extra distance then time.
+                  {base.source === "demo" ? "Fixed sample · " : ""}
+                  {trips.length
+                    ? "Fresh water within 300 m of the route, ranked by extra distance then time."
+                    : "No verified water stops within 300 m."}
                 </small>
                 {plan?.warning && <small>{plan.warning}</small>}
                 {base.source !== "demo" && (
@@ -695,7 +721,9 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
                   </small>
                 )}
                 {chosen && !active && <p role="alert">Stop no longer available. Showing direct route.</p>}
-                {!trips.length && <p>No confirmed routed water stops. Try a different route.</p>}
+                {!trips.length && !nearbyChecks.length && (
+                  <p>No other mapped water points within this corridor.</p>
+                )}
                 <div className="trip-scroll">
                   {trips.map((d, i) => (
                     <article className="stop-card" key={d.id} data-picked={chosen === d.id}>
@@ -742,6 +770,31 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
                       </Tap>
                     </article>
                   ))}
+                  {nearbyChecks.length > 0 && (
+                    <section className="route-checks">
+                      <h3>Other water points · {nearbyChecks.length}</h3>
+                      <small>
+                        Not recommended. Stops need a verified detour and an open station with water checked
+                        in the last {freshMinutes} minutes.
+                      </small>
+                      {nearbyChecks.map(({ camp, offset }) => (
+                        <article key={camp.id} className="near-stop">
+                          <div className="row between wrap">
+                            <strong>{camp.name}</strong>
+                            <b>{metres(offset)} off route</b>
+                          </div>
+                          <small>
+                            {camp.area} · {checkLabel(camp)}
+                            {camp.record?.isDemo && " · Demo"}
+                          </small>
+                          <span className="water-state">
+                            {eligible(camp) ? "Detour unverified" : waterStatus(camp)}
+                          </span>
+                          {eligible(camp) && actions(camp)}
+                        </article>
+                      ))}
+                    </section>
+                  )}
                 </div>
               </>
             )}

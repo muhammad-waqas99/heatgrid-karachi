@@ -165,15 +165,16 @@ export function TripPlanner({ routingConfigured }: { routingConfigured: boolean 
     setPlan(data);
     setBusy(false);
     setDone(!data.warning && camps.some(eligible));
-    if (data.warning) notify(data.warning, "warning");
     const n = camps.filter(eligible).length;
-    notify(
+    if (data.warning) notify(data.warning, "warning");
+    else if (!n) notify(data.base ? "Route ready. No water stations have recent availability confirmation." : "No water stations have recent availability confirmation.", "info");
+    else notify(
       n +
-        " available water stations" +
+        (n === 1 ? " available water station" : " available water stations") +
         (data.base
           ? " · " + data.detours.length + (data.detours.length === 1 ? " routed stop" : " routed stops")
           : ""),
-      n && !data.warning ? "success" : "info",
+      "success",
     );
     requestAnimationFrame(() => {
       const el = results.current;

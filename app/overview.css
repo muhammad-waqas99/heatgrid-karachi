@@ -253,8 +253,8 @@ body:has(.access) {
     display: block;
   }
 }
-:root:has(.explorer, .access)::view-transition-old(root),
-:root:has(.explorer, .access)::view-transition-new(root) {
+:root:has(.splash)::view-transition-old(root),
+:root:has(.splash)::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }

@@ -4,7 +4,7 @@ import { NavigationTools } from "./Controls";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { MapPin, Moon, Sun, UserRound } from "lucide-react";
+import { MapPin, UserRound } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useEntrance } from "./Motion";
 import { roleHomePaths } from "@/lib/auth";
@@ -38,27 +38,10 @@ function Profile({ home }: { home: boolean }) {
     if (home) notify(live ? "Signed out" : "Preview closed", "success");
     router.replace("/");
   }
-  function toggle(event: React.MouseEvent<HTMLButtonElement>) {
-    const current = document.documentElement.dataset.theme;
-    const dark = current ? current === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const theme = dark ? "light" : "dark";
-    document.documentElement.dataset.theme = theme;
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      event.currentTarget.animate([{ transform: "scale(.88)" }, { transform: "scale(1)" }], 180);
-    try {
-      localStorage.setItem("heatgrid-theme", theme);
-    } catch {}
-  }
   return (
     <div className="row profile">
-      {home ? (
-        <Splash />
-      ) : (
-        <button className="icon-button theme" aria-label="Switch light and dark themes" onClick={toggle}>
-          <Moon />
-          <Sun />
-        </button>
-      )}
+      <ReminderMenu />
+      <Splash />
       {workspace || session?.status === "profile_missing" ? (
         <div
           ref={menu}
@@ -172,7 +155,6 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
                   Demo preview
                 </span>
               )}
-              <ReminderMenu />
               <Profile home={home} />
             </div>
             <main ref={main} id="main-content" tabIndex={-1} className={home ? "home" : "page"}>

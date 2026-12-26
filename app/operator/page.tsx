@@ -1,4 +1,5 @@
-import { Operator } from "@/components/Staff";
+import { Operator } from "@/components/Operator";
+import "./stations.css";
 import { Gate } from "@/components/Workspace";
 
 export const metadata = { title: "Operator workspace" };

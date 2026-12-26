@@ -24,6 +24,11 @@ begin
     or (select count(*) from public.report_status_history where status = 'pending') <> 1 then
     raise exception 'Citizen writes or repeat submission failed';
   end if;
+  begin
+    perform public.save_station_details('88000000-0000-4000-8000-000000000011',1,'New title','camp','Clifton','Public street','10:00',24.834,67.032);
+    raise exception 'Citizen edited a station';
+  exception when insufficient_privilege then null;
+  end;
   update public.relief_requests set state = 'closed';
   if found then raise exception 'Citizen closed a request'; end if;
   begin
@@ -70,6 +75,22 @@ begin
     perform public.save_station_occupancy('88000000-0000-4000-8000-000000000011',12,7);
     raise exception 'Unassigned operator updated occupancy';
   exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.save_station_details('88000000-0000-4000-8000-000000000099',null,'New site','camp','Saddar','New road','08:30',24.86,67.03);
+    raise exception 'Operator created a station';
+  exception when insufficient_privilege then null;
+  end;
+  perform public.confirm_station('88000000-0000-4000-8000-000000000011',1,'open',true,false,true,false,false);
+  perform public.save_station_details('88000000-0000-4000-8000-000000000011',2,'Moved site','camp','Clifton','New road','10:30',24.835,67.032);
+  if not exists (select 1 from public.stations where id='88000000-0000-4000-8000-000000000011'
+    and version=3 and hours='10:30' and name='Moved site' and checked_at is null) then
+    raise exception 'Cross-station details or location invalidation failed';
+  end if;
+  begin
+    perform public.save_station_details('88000000-0000-4000-8000-000000000011',3,'Bad location','camp','Clifton','New road','10:30',0,0);
+    raise exception 'Operator saved invalid coordinates';
+  exception when sqlstate 'PT400' then null;
   end;
 end
 $$;

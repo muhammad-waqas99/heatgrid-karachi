@@ -22,6 +22,7 @@ export interface Station extends Place {
   water: boolean | null;
   shade: boolean | null;
   record?: PublicStation;
+  previewRecord?: PublicStation;
   syncStale?: boolean;
   open: boolean;
   age: number | null;
@@ -76,6 +77,7 @@ export function createPreview(start: number) {
   const stations: Station[] = relief.stations.map((item) => {
     const checked = item.checkedAt ? Date.parse(item.checkedAt) : NaN;
     return {
+      previewRecord: item,
       id: item.id,
       name: item.name,
       area: item.area,

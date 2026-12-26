@@ -1,12 +1,11 @@
 "use client";
 import { staleMinutes } from "@/lib/engine/stations";
 import { AnimatedDisclosure } from "./Disclosure";
-import { CustomSelect, SearchableCombobox } from "./CustomSelect";
+import { CustomSelect } from "./CustomSelect";
 
 import { createCleanup, getCleanupRoster, manageCleanup, reviewReport } from "@/lib/city";
 import type { CleanupParticipant } from "@/lib/database.types";
-import { confirmStation } from "@/lib/relief";
-import { stationStatuses, type StationResources } from "@/lib/types";
+import { stationStatuses } from "@/lib/types";
 import { useActionId, useMutation } from "./useMutation";
 import { DataNotice } from "./DataNotice";
 import { StockPanel } from "./StockPanel";
@@ -15,7 +14,6 @@ import { CleanupChecklist } from "./CleanupChecklist";
 import { CoveragePanel } from "./CoveragePanel";
 import {
   StationDetailsForm,
-  StationOccupancy,
   OperatorAssignments,
   PartnerDirectory,
 } from "./StationAdministration";
@@ -32,218 +30,6 @@ import { usePreview } from "./demo/Preview";
 import { available, checkLabel, stamp, titleCase, type Cleanup, type Report } from "./demo/fixtures";
 import { Availability, resourceLabel } from "./Shared";
 import { ScreenHeading } from "./ScreenHeading";
-
-export function Operator() {
-  const { camps, setCamps, assignedId, live } = usePreview();
-  const [selectedId, select] = useState<string>();
-  const camp =
-    camps.find((item) => item.id === (selectedId ?? assignedId)) ?? (!selectedId ? camps[0] : undefined);
-  const assigned = camp?.id === assignedId;
-  const [saved, setSaved] = useState(false);
-  const mutation = useMutation();
-  if (!camp && live?.data.relief.status === "loading") return null;
-  if (!camp)
-    return (
-      <p role="alert">
-        Station unavailable.{" "}
-        {selectedId && (
-          <button className="plain" onClick={() => select(undefined)}>
-            Return to station list
-          </button>
-        )}
-      </p>
-    );
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const record = camp?.record;
-    if (live && camp && record) {
-      const status = stationStatuses.find((item) => item === data.get("status"));
-      if (!status) return;
-      const resources = (key: keyof StationResources) => {
-        const value = data.get(key);
-        return value === "unknown" ? null : value === "yes";
-      };
-      await mutation.run(
-        () =>
-          confirmStation({
-            stationId: camp.id,
-            expectedVersion: record.version,
-            status,
-            water: resources("water"),
-            shade: resources("shade"),
-            cooling: resources("cooling"),
-            ors: resources("ors"),
-            aid: resources("aid"),
-          }),
-        live.refresh,
-        camp.name + " status confirmed.",
-      );
-      return;
-    }
-    const checkedAt = Date.now();
-    setCamps((previous) =>
-      previous.map((item) =>
-        item.id === camp?.id
-          ? {
-              ...item,
-              open: data.has("open"),
-              state: data.has("open") ? "open" : "closed",
-              source: "operator",
-              water: data.has("water"),
-              shade: data.has("shade"),
-              age: 0,
-              checkedAt,
-            }
-          : item,
-      ),
-    );
-    setSaved(true);
-  }
-  return (
-    <>
-      <ScreenHeading section="Operator · Station status" title={camp.name} />
-      <div className="operator-picker panel">
-        <div className="field">
-          <strong>Choose station</strong>
-          <SearchableCombobox
-            label="Choose station"
-            value={camp.id}
-            disabled={mutation.pending}
-            options={camps.map((c) => ({
-              value: c.id,
-              label: c.name,
-              area: c.area + (c.id === assignedId ? " · Assigned" : ""),
-            }))}
-            choose={(id) => {
-              select(id);
-              setSaved(false);
-              mutation.clear();
-            }}
-          />
-        </div>
-        <small>
-          {assigned ? "Assigned station" : "Status and resources only"} · Confirm only what you have checked
-          at this location.
-        </small>
-      </div>
-      <div className="station-summary">
-        <div>
-          <small>Operating status</small>
-          <Availability camp={camp} />
-        </div>
-        <div>
-          <small>Drinking water</small>
-          <strong>{resourceLabel(camp.water)}</strong>
-        </div>
-        <div>
-          <small>Shade or cooling</small>
-          <strong>{resourceLabel(camp.shade)}</strong>
-        </div>
-        <div>
-          <small>Last check</small>
-          <strong>{checkLabel(camp)}</strong>
-        </div>
-      </div>
-      <div className="split operator-status">
-        <section className="stack">
-          <h2>{camp.area}</h2>
-          <p>
-            {camp.hours || "Operating hours unknown"}
-            {camp.record?.isDemo && " · Demo station"}
-          </p>
-          {!available(camp) && (
-            <DataNotice>Check current opening hours and supplies before confirming this station.</DataNotice>
-          )}
-          {camp.checkedAt && <small>Last confirmed {stamp(new Date(camp.checkedAt).toISOString())}</small>}
-          <MapLoader
-            citywide
-            items={[{ ...camp, layer: camp.water ? "Water" : "Shade" }]}
-            focus={camp.point}
-          />
-          <Resources camps={[camp]} />
-          <Link className="text-link" href="/">
-            Explore Karachi
-          </Link>
-        </section>
-        <form
-          key={camp.id + ":" + camp.record?.version}
-          className="panel stack"
-          onSubmit={save}
-          onChange={() => {
-            setSaved(false);
-            mutation.clear();
-          }}
-        >
-          <h2>Confirm station status</h2>
-          {live && camp.record ? (
-            <>
-              <label className="field">
-                Operating status
-                <CustomSelect name="status" defaultValue={camp.state}>
-                  {stationStatuses.map((status) => (
-                    <option key={status} value={status}>
-                      {titleCase(status)}
-                    </option>
-                  ))}
-                </CustomSelect>
-              </label>
-              {(["water", "shade", "cooling", "ors", "aid"] as const).map((resource) => {
-                const value = camp.record?.[resource];
-                return (
-                  <label className="field" key={resource}>
-                    {resource === "ors" ? "ORS" : resource === "aid" ? "First aid" : titleCase(resource)}
-                    <CustomSelect
-                      name={resource}
-                      defaultValue={value == null ? "unknown" : value ? "yes" : "no"}
-                    >
-                      <option value="unknown">Unknown</option>
-                      <option value="yes">Available</option>
-                      <option value="no">Unavailable</option>
-                    </CustomSelect>
-                  </label>
-                );
-              })}
-            </>
-          ) : (
-            <>
-              <label className="row">
-                <input type="checkbox" name="open" defaultChecked={camp.open} />
-                Station open
-              </label>
-              <label className="row">
-                <input type="checkbox" name="water" defaultChecked={camp.water === true} />
-                Water available
-              </label>
-              <label className="row">
-                <input type="checkbox" name="shade" defaultChecked={camp.shade === true} />
-                Shade available
-              </label>
-            </>
-          )}
-          <button className="btn" disabled={mutation.pending}>
-            {mutation.pending ? "Updating…" : live ? "Confirm station status" : "Update demo station"}
-          </button>
-          {mutation.message && (
-            <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>
-          )}
-          {saved && <p role="status">Updated in this demo. The map now reflects this check.</p>}
-        </form>
-      </div>
-      {live && assigned && camp.record && (
-        <div className="split mt-4">
-          <StationDetailsForm station={camp.record} />
-          <StationOccupancy key={camp.id} stationId={camp.id} />
-        </div>
-      )}
-      {live && assigned && (
-        <div className="panel supplies">
-          <StockPanel stationId={camp.id} />
-        </div>
-      )}
-    </>
-  );
-}
 
 function Schedule({ report }: { report: Report }) {
   const { setEvents, setIssues, live } = usePreview();

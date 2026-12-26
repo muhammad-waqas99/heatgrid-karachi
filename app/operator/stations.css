@@ -1,0 +1,327 @@
+.station-desk {
+  display: grid;
+  gap: 16px;
+  --desk-gap: clamp(12px, 1.25vw, 20px);
+}
+.station-desk .screen-heading {
+  margin-bottom: 0;
+}
+.station-desk .panel {
+  padding: var(--desk-gap);
+  min-width: 0;
+}
+.desk-totals,
+.desk-layout,
+.desk-extra {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.desk-totals .panel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.desk-totals svg {
+  padding: 11px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--soft);
+  color: var(--brand);
+  flex: none;
+}
+.desk-totals .panel:nth-child(2) svg {
+  background: var(--hg-confirmed-bg);
+  color: var(--chart-teal);
+}
+.desk-totals .panel:nth-child(3) svg {
+  background: color-mix(in srgb, var(--chart-gold) 13%, transparent);
+  color: var(--chart-gold);
+}
+.desk-totals .panel:last-child svg {
+  background: var(--subtle);
+  color: var(--hg-muted);
+}
+.desk-totals strong {
+  display: block;
+  font: 700 26px/1.15 var(--font-space);
+}
+.desk-totals small {
+  font-size: 13px;
+  font-weight: 550;
+}
+.desk-layout,
+.desk-extra {
+  grid-template-columns: minmax(284px, 31fr) minmax(0, 69fr);
+}
+.desk-directory,
+.desk-detail,
+.desk-detail form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.desk-directory {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+.desk-directory .lookup,
+.desk-directory .lookup:focus-within {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+.desk-directory .tabs {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  width: 100%;
+}
+.desk-directory .tabs button {
+  padding: 7px 4px;
+  font-size: 13px;
+  min-height: 36px;
+}
+.desk-list {
+  height: 0;
+  min-height: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.desk-list > button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-bottom-color: var(--line);
+  transition: background 0.18s;
+}
+.desk-list > button > span:first-child {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.desk-list > button > svg {
+  align-self: center;
+  color: var(--hg-muted);
+}
+.desk-list > button > span:last-child {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.desk-list .status,
+.desk-list small {
+  font-size: 12px;
+}
+.desk-list > button:hover {
+  background: var(--subtle);
+  border-radius: 12px;
+}
+.desk-list > button[aria-pressed="true"] {
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--brand) 32%, transparent);
+  border-radius: 12px;
+  box-shadow: inset 3px 0 var(--brand);
+}
+.desk-list > button[aria-pressed="true"] strong {
+  color: var(--brand);
+}
+.desk-list button:focus-visible {
+  outline-offset: -3px;
+}
+.desk-detail {
+  scroll-margin-top: 80px;
+}
+.desk-detail header h2 {
+  font-size: clamp(19px, 1.5vw, 24px);
+  overflow-wrap: anywhere;
+}
+.desk-detail header .disclosure.entry {
+  padding: 0;
+  border: none;
+  background: none;
+}
+.desk-detail header .disclosure > button {
+  min-height: 40px;
+  padding: 6px 12px;
+  background: var(--soft);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.desk-detail header dialog form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.desk-detail header dialog form > :nth-child(n + 5) {
+  grid-column: 1/-1;
+}
+.desk-detail header dialog .field {
+  min-width: 0;
+}
+.desk-map {
+  border-radius: 14px;
+  overflow: hidden;
+  height: clamp(200px, 25vh, 310px);
+  isolation: isolate;
+}
+.desk-map .map-frame,
+.desk-map .map-frame .map-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+.desk-info,
+.desk-info span,
+.desk-info a,
+.desk-fields label > span,
+.desk-submit {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.desk-info {
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.desk-info span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.desk-info svg,
+.desk-fields svg,
+.desk-detail h3 svg {
+  color: var(--brand);
+  flex: none;
+}
+.desk-info a {
+  margin-left: auto;
+  color: var(--brand);
+  font-weight: 600;
+}
+.desk-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.desk-fields .field {
+  margin: 0;
+  gap: 5px;
+  min-width: 0;
+}
+.desk-fields .field > span {
+  font-size: 13px;
+}
+.desk-fields .select-trigger {
+  min-height: 42px;
+}
+.desk-submit {
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 3px;
+}
+.desk-submit small {
+  max-width: 400px;
+}
+.desk-submit button {
+  flex: none;
+}
+@media (max-width: 1180px) {
+  .desk-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .desk-totals .panel {
+    gap: 8px;
+  }
+  .desk-submit {
+    display: grid;
+    gap: 8px;
+  }
+  .desk-submit small {
+    max-width: none;
+  }
+}
+@media (max-width: 900px), (min-width: 1001px) and (max-width: 1120px) {
+  .desk-totals svg {
+    width: 34px;
+    height: 34px;
+    padding: 7px;
+  }
+  .desk-totals small {
+    font-size: 12px;
+  }
+  .desk-layout {
+    grid-template-columns: minmax(248px, 34fr) minmax(0, 66fr);
+  }
+}
+@media (max-width: 740px) {
+  .desk-totals {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  .desk-layout,
+  .desk-extra {
+    grid-template-columns: 100%;
+  }
+  .desk-directory {
+    grid-template-rows: auto auto auto auto;
+  }
+  .desk-list {
+    display: flex;
+    gap: 8px;
+    height: auto;
+    min-height: 0;
+    scroll-snap-type: x proximity;
+    overscroll-behavior: auto;
+  }
+  .desk-list > button {
+    flex: 0 0 min(265px, 92%);
+    scroll-snap-align: start;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .desk-totals strong {
+    font-size: 22px;
+  }
+  .station-desk .panel {
+    padding: 12px;
+  }
+  .desk-totals .panel {
+    padding: 10px;
+  }
+  .desk-detail header dialog form {
+    grid-template-columns: 100%;
+  }
+  .desk-directory,
+  .desk-detail {
+    gap: 10px;
+  }
+  .desk-fields {
+    gap: 10px;
+  }
+  .desk-info a {
+    margin: 0;
+  }
+}
+@media (max-width: 390px) {
+  .desk-fields {
+    grid-template-columns: 100%;
+  }
+  .desk-totals svg {
+    display: none;
+  }
+}

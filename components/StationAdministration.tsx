@@ -1,11 +1,19 @@
 "use client";
 import { AnimatedDisclosure } from "./Disclosure";
-import {CustomSelect} from "./CustomSelect";
+import { CustomSelect } from "./CustomSelect";
 
 import { useCallback, type FormEvent } from "react";
 import type { PublicStation } from "@/lib/types";
 import type { ReliefPartner } from "@/lib/database.types";
-import { assignOperator, getPartners, getStationOperations, listOperators, savePartner, saveStationDetails, saveStationOperations } from "@/lib/operations";
+import {
+  assignOperator,
+  getPartners,
+  getStationOperations,
+  listOperators,
+  savePartner,
+  saveStationDetails,
+  saveStationOperations,
+} from "@/lib/operations";
 import { usePreview } from "./demo/Preview";
 import { useOperation } from "./useOperation";
 import { useActionId, useMutation } from "./useMutation";
@@ -13,46 +21,127 @@ import { DataNotice } from "./DataNotice";
 import { stamp } from "./demo/fixtures";
 
 export function StationDetailsForm({ station, admin }: { station?: PublicStation; admin?: boolean }) {
-  const { live } = usePreview();
+  const { live, setCamps } = usePreview();
   const mutation = useMutation();
   const idFor = useActionId();
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!live) return;
+
     const form = event.currentTarget;
     const fields = new FormData(form);
     const read = (name: string) => String(fields.get(name) ?? "").trim();
     const payload = {
-      version: station?.version ?? null, hours: read("hours"),
-      name: admin ? read("name") : null, kind: admin ? read("kind") : null,
-      area: admin ? read("area") : null, address: admin ? read("address") : null,
-      lat: admin ? Number(read("lat")) : null, lng: admin ? Number(read("lng")) : null,
+      version: station?.version ?? null,
+      hours: read("hours"),
+      name: read("name"),
+      kind: read("kind"),
+      area: read("area"),
+      address: read("address"),
+      lat: Number(read("lat")),
+      lng: Number(read("lng")),
     };
+    if (!live) {
+      if (!station || admin) return;
+      const { lat, lng, name, area, hours } = payload;
+      const moved = station.lat !== lat || station.lng !== lng;
+
+      setCamps((rows) =>
+        rows.map((row) =>
+          row.id !== station.id
+            ? row
+            : {
+                ...row,
+                name,
+                area,
+                hours,
+                point: [lat, lng],
+                age: moved ? null : row.age,
+                checkedAt: moved ? undefined : row.checkedAt,
+                previewRecord: {
+                  ...station,
+                  name,
+                  area,
+                  hours,
+                  lat,
+                  lng,
+                  address: read("address"),
+                  kind: read("kind"),
+                  version: station.version + 1,
+                },
+              },
+        ),
+      );
+      form.closest("dialog")?.close();
+      return;
+    }
     const id = station?.id ?? idFor(payload);
-    if (await mutation.run(() => saveStationDetails({ id, ...payload }), live.refresh, "Station details saved.") && !station) {
+    const saved = await mutation.run(
+      () => saveStationDetails({ id, ...payload }),
+      live.refresh,
+      "Station details saved.",
+    );
+    if (saved && station && !admin) form.closest("dialog")?.close();
+    if (saved && !station) {
       idFor({ completed: id });
       form.reset();
     }
   }
 
   return (
-    <AnimatedDisclosure className="entry" label={station ? admin ? "Edit station details" : "Edit operating hours" : "Register a station"}>
+    <AnimatedDisclosure className="entry" label={station ? "Edit station details" : "Register a station"}>
       <form className="stack mt-4" key={station?.version} onSubmit={save}>
-        {admin && (
-          <>
-            <label className="field">Name<input name="name" defaultValue={station?.name} required minLength={2} maxLength={100} /></label>
-            <label className="field">Site type<input name="kind" defaultValue={station?.kind} required minLength={2} maxLength={60} /></label>
-            <label className="field">Area<input name="area" defaultValue={station?.area} required minLength={2} maxLength={100} /></label>
-            <label className="field">Public address<input name="address" defaultValue={station?.address} required minLength={2} maxLength={200} /></label>
-            <div className="row wrap">
-              <label className="field">Latitude<input type="number" name="lat" defaultValue={station?.lat} required step="any" min="24.70" max="25.20" /></label>
-              <label className="field">Longitude<input type="number" name="lng" defaultValue={station?.lng} required step="any" min="66.85" max="67.35" /></label>
-            </div>
-          </>
-        )}
-        <label className="field">Operating hours (PKT)<input name="hours" defaultValue={station?.hours} required maxLength={100} /></label>
-        <button className="btn outline" disabled={mutation.pending}>Save station details</button>
+        <label className="field">
+          Name
+          <input name="name" defaultValue={station?.name} required minLength={2} maxLength={100} />
+        </label>
+        <label className="field">
+          Site type
+          <input name="kind" defaultValue={station?.kind} required minLength={2} maxLength={60} />
+        </label>
+        <label className="field">
+          Area
+          <input name="area" defaultValue={station?.area} required minLength={2} maxLength={100} />
+        </label>
+        <label className="field">
+          Public address
+          <input name="address" defaultValue={station?.address} required minLength={2} maxLength={200} />
+        </label>
+        <div className="row wrap">
+          <label className="field">
+            Latitude
+            <input
+              type="number"
+              name="lat"
+              defaultValue={station?.lat}
+              required
+              step="any"
+              min="24.70"
+              max="25.20"
+            />
+          </label>
+          <label className="field">
+            Longitude
+            <input
+              type="number"
+              name="lng"
+              defaultValue={station?.lng}
+              required
+              step="any"
+              min="66.85"
+              max="67.35"
+            />
+          </label>
+        </div>
+
+        <label className="field">
+          Operating hours (PKT)
+          <input name="hours" defaultValue={station?.hours} required maxLength={100} />
+        </label>
+        {station && !admin && <small>Moving the map pin requires a new availability check.</small>}
+        <button className="btn outline" disabled={mutation.pending}>
+          Save station details
+        </button>
         {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
       </form>
     </AnimatedDisclosure>

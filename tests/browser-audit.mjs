@@ -374,15 +374,19 @@ try {
   }
   await open("/operator");
   await button("Open operator preview").click();
-  await button("Choose station").click();
-  assert.equal(await page.getByRole("option").count(), 12);
-  await page.getByRole("option").filter({ hasText: "Numaish" }).click();
-  await page.getByLabel("Station open").uncheck();
+  const stations = page.locator(".desk-list > button");
+  assert.equal(await stations.count(), 12);
+  const chooseStation = (name) => stations.filter({ hasText: name }).click();
+  await chooseStation("Numaish");
+  await page.locator(".desk-fields .select-trigger").first().click();
+  await page.getByRole("option", { name: "Closed", exact: true }).click();
   await button("Update demo station").click();
   for (const name of ["Saddar Relief", "Numaish"]) {
-    await button("Choose station").click();
-    await page.getByRole("option").filter({ hasText: name }).click();
-    assert.equal(await page.getByLabel("Station open").isChecked(), name !== "Numaish");
+    await chooseStation(name);
+    assert.equal(
+      await page.locator(".desk-fields select[name=status]").inputValue(),
+      name === "Numaish" ? "closed" : "open",
+    );
   }
   assert.deepEqual(errors, []);
 } finally {

@@ -1,4 +1,5 @@
 "use client";
+import { CivicQueue, CivicReport, Phase, EventContext, Propose, useCivic } from "./Civic";
 import { AnimatedDisclosure } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
 
@@ -28,7 +29,7 @@ import {
 import { ScreenHeading } from "./ScreenHeading";
 import { MapLoader } from "./MapLoader";
 import { Locate, Weather } from "./Shared";
-import { CitizenTools, ReportTimeline } from "./CitizenTools";
+import { CitizenTools } from "./CitizenTools";
 import { Forecast } from "./Forecast";
 import { CleanupChecklist } from "./CleanupChecklist";
 import { ReportPhotos } from "./ReportPhotos";
@@ -88,6 +89,7 @@ function Registration({ event }: { event: Cleanup }) {
   const { setEvents, workspace, setWorkspace, clock, live } = usePreview(),
     id = event.id;
   const mutation = useMutation();
+  const civic = useCivic();
   const [now, setNow] = useState(clock);
   useEffect(() => {
     const update = () => setNow(Date.now());
@@ -101,9 +103,30 @@ function Registration({ event }: { event: Cleanup }) {
     if (workspace !== "Citizen" || !event) return;
     if (live) {
       await mutation.run(
-        () => setParticipation({ eventId: id, action: event.joined ? "leave" : "join" }),
-        live.refresh,
-        event.joined ? "You withdrew from this cleanup." : "Your place is reserved.",
+        async () => {
+          const result = await setParticipation({ eventId: id, action: event.joined ? "leave" : "join" });
+          const session = live.auth.session;
+          if (
+            result.ok &&
+            !event.joined &&
+            session.status === "authenticated" &&
+            Date.parse(event.start) - clock <= 86400000
+          ) {
+            try {
+              sessionStorage.setItem(
+                "cleanup-reminder:" + session.profile.userId + ":" + event.id + ":" + event.start,
+                "1",
+              );
+            } catch {
+              /* Storage may be disabled. */
+            }
+          }
+          return result;
+        },
+        async () => {
+          await Promise.all([live.refresh(), civic.refresh()]);
+        },
+        event.joined ? "You withdrew from this cleanup." : "Place reserved · " + stamp(event.start),
       );
       return;
     }
@@ -171,9 +194,17 @@ export function EventList() {
     [expanded, setExpanded] = useState(false);
   const board = useRef<HTMLDivElement>(null),
     map = useRef<HTMLDivElement>(null);
-  const upcoming = events.filter((e) => e.status === "Scheduled");
+  const upcoming = events.filter((e) => e.status === "Scheduled" && Date.parse(e.start) > clock);
   const filtered = events
-    .filter((e) => tab === "All" || e.status === (tab === "Upcoming" ? "Scheduled" : "Completed"))
+    .filter(
+      (e) =>
+        tab === "All" ||
+        (tab === "Upcoming"
+          ? upcoming.includes(e)
+          : tab === "Ongoing"
+            ? e.status === "Scheduled" && Date.parse(e.start) <= clock
+            : e.status === "Completed"),
+    )
     .filter((e) => (e.name + " " + e.area).toLowerCase().includes(query.trim().toLowerCase()))
     .sort(
       (a, b) =>
@@ -205,6 +236,7 @@ export function EventList() {
     <div className="cleanup-hub">
       <div className="row between wrap">
         <h1>Community cleanups</h1>
+        <Propose />
         <Link className="btn" href="/reports/new">
           Report an issue <ArrowUpRight size={16} />
         </Link>
@@ -249,7 +281,7 @@ export function EventList() {
             }}
           />
           <Glide selected={tab}>
-            {["Upcoming", "Completed", "All"].map((value) => (
+            {["Upcoming", "Ongoing", "Completed", "All"].map((value) => (
               <button
                 key={value}
                 aria-pressed={tab === value}
@@ -330,7 +362,9 @@ export function EventList() {
             </Handoff>
           </div>
           <small className="organize">
-            To organize a cleanup, report a waste hotspot for a coordinator to review.
+            {live
+              ? "Propose a cleanup for city review or join a published event."
+              : "To organize a cleanup, report a waste hotspot for review."}
           </small>
         </section>
         <section className="panel event-context" ref={map}>
@@ -402,7 +436,10 @@ function Missing({ title }: { title: string }) {
 export function ReportDetails({ id }: { id: string }) {
   const { issues, events, workspace, live } = usePreview();
   const report = issues.find((item) => item.id === id);
-  const event = events.find((item) => item.report === id && item.status !== "Cancelled");
+  const job = useCivic().data.jobs?.find((j) => j.id === id);
+  const event = events.find(
+    (item) => item.report === id && (job ? item.id === job.event : item.status !== "Cancelled"),
+  );
   const privateView = Boolean(
     report &&
     (live ? report.version !== undefined : workspace === "Admin" || (workspace === "Citizen" && report.own)),
@@ -423,9 +460,10 @@ export function ReportDetails({ id }: { id: string }) {
       <ScreenHeading title={report.name} section="Clean City" />
       <div className="split context-view">
         <div className="stack">
-          <h2>{report.area}</h2>
+          <h2>{job?.place ?? report.area}</h2>
           <p>
-            {report.status} · {report.severity} severity, reported by citizen
+            <Phase id={id} fallback={report.status} /> · {report.severity} severity
+            {job?.reporter ? " · " + job.reporter : ", reported by citizen"}
             {report.isDemo && " · Demo report"}
           </p>
           <div className="pin-readout">
@@ -440,7 +478,7 @@ export function ReportDetails({ id }: { id: string }) {
           )}
           {privateView && live?.auth.session.status === "authenticated" && (
             <div className="stack" key={live.auth.session.profile.userId + id}>
-              <ReportTimeline reportId={id} />
+              <CivicReport id={id} />
               <EvidencePanel
                 reportId={id}
                 canUploadBefore={
@@ -448,21 +486,20 @@ export function ReportDetails({ id }: { id: string }) {
                   Boolean(report.own) &&
                   ["Pending", "Verified", "Scheduled"].includes(report.status)
                 }
-                completedEventId={
-                  workspace === "Admin" && event?.status === "Completed" ? event.id : undefined
-                }
               />
             </div>
           )}
           {!live && privateView && <ReportPhotos reportId={id} preview />}
-          <ol className="timeline">
-            <li>
-              Reported <time dateTime={report.created}>{stamp(report.created)}</time>
-            </li>
-            <li>
-              Last update <time dateTime={report.updated}>{stamp(report.updated)}</time>
-            </li>
-          </ol>
+          {(!live || !privateView) && (
+            <ol className="timeline">
+              <li>
+                Reported <time dateTime={report.created}>{stamp(report.created)}</time>
+              </li>
+              <li>
+                Last update <time dateTime={report.updated}>{stamp(report.updated)}</time>
+              </li>
+            </ol>
+          )}
           {event && <EventRow event={event} />}
           {workspace === "Citizen" && (
             <Link className="text-link" href="/my-activity">
@@ -579,9 +616,12 @@ export function EventDetails({ id }: { id: string }) {
           <Capacity event={event} />
           {event.summary && <p>{event.summary}</p>}
           <Registration key={event.id} event={event} />
-          <Link className="text-link" href={"/reports/" + event.report}>
-            View linked report
-          </Link>
+          <EventContext event={event} />
+          {event.report && (
+            <Link className="text-link" href={"/reports/" + event.report}>
+              View linked report
+            </Link>
+          )}
           {live && workspace === "Citizen" && event.joined && (
             <CleanupChecklist eventId={id} active={event.status === "Scheduled"} />
           )}
@@ -625,12 +665,16 @@ export function Activity() {
   const { issues, events, live } = usePreview();
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
+  const { data: civic } = useCivic();
+  const phase = (id: string, status: string) => civic.jobs?.find((j) => j.id === id)?.phase ?? status;
   const own = issues.filter((item) => item.own);
   const reports = own
     .filter(
       (item) =>
-        (!filter || item.status === filter) &&
-        (item.name + " " + item.area).toLowerCase().includes(search.trim().toLowerCase()),
+        (!filter || phase(item.id, item.status) === filter) &&
+        (item.name + " " + (civic.jobs?.find((j) => j.id === item.id)?.place ?? item.area))
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
     )
     .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
   const joined = events.filter((item) => item.joined);
@@ -673,13 +717,14 @@ export function Activity() {
         </section>
         <WeatherCard />
       </div>
+      <CivicQueue view="Citizen" />
       <div className="toolstrip">
         <SearchBox label="Search my reports" value={search} onChange={setSearch} />
         <label className="field status-filter">
           Report status
           <CustomSelect value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="">All statuses</option>
-            {[...new Set(own.map((i) => i.status))].map((v) => (
+            {[...new Set(own.map((i) => phase(i.id, i.status)))].map((v) => (
               <option key={v}>{v}</option>
             ))}
           </CustomSelect>
@@ -715,8 +760,8 @@ export function Activity() {
               <Link className="entry" href={"/reports/" + item.id}>
                 <h3>{item.name}</h3>
                 <div className="row between wrap">
-                  {item.area}
-                  <span className="badge">{item.status}</span>
+                  {civic.jobs?.find((j) => j.id === item.id)?.place ?? item.area}
+                  <span className="badge">{phase(item.id, item.status)}</span>
                 </div>
                 <small>{stamp(item.updated)}</small>
               </Link>

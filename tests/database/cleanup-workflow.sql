@@ -228,11 +228,10 @@ begin
     raise exception 'A stale cleanup version was accepted';
   exception when sqlstate 'PT409' then null;
   end;
-  saved := public.manage_cleanup(target, 1, 'complete', 'Removed litter');
-  if saved #>> '{event,status}' <> 'completed' or saved #>> '{event,summary}' <> 'Removed litter'
-    or saved #>> '{report,status}' <> 'resolved' or saved #>> '{report,version}' <> '6' then
-    raise exception 'Completion did not atomically resolve the linked report';
-  end if;
+  begin
+    perform public.manage_cleanup(target,1,'complete','Removed litter');
+    raise exception 'Legacy completion bypassed evidence approval';
+  exception when sqlstate 'PT409' then null; end;
 end
 $$;
 
@@ -243,9 +242,9 @@ do $$
 declare
   projection jsonb := public.get_city_layers(cleanup_id => '84000000-0000-4000-8000-000000000021') #> '{cleanups,0}';
 begin
-  if projection is null or projection ->> 'status' <> 'completed'
+  if projection is null or projection ->> 'status' <> 'scheduled'
     or projection ?| array['organizerId', 'organizer_id', 'participants', 'roster', 'userId'] then
-    raise exception 'The completed event is missing or its public projection leaks participants';
+    raise exception 'The pending event is missing or its public projection leaks participants';
   end if;
   if pg_catalog.has_function_privilege(current_user, 'public.set_participation(uuid,text)', 'EXECUTE') then
     raise exception 'Guest can use the participation RPC';

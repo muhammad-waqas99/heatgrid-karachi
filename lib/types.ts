@@ -97,7 +97,7 @@ export interface PublicWasteReport extends Coordinates {
 
 export interface PublicCleanupEvent extends Coordinates {
   id: Uuid;
-  reportId: Uuid;
+  reportId: Uuid | null;
   title: string;
   venue: string;
   startsAt: Timestamp;

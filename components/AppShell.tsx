@@ -1,6 +1,7 @@
 "use client";
 
 import { demoEnabled, demoRole, exitDemo } from "@/lib/localDemo";
+import {CivicBoundary} from "./Civic";
 import { NavigationTools } from "./Controls";
 import Image from "next/image";
 import Link from "next/link";
@@ -180,7 +181,7 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
             </div>
             <main ref={main} id="main-content" tabIndex={-1} className={home ? "home" : "page"}>
               {!home && <WorkspaceNotice />}
-              {children}
+              <CivicBoundary>{children}</CivicBoundary>
             </main>
           </>
         )}

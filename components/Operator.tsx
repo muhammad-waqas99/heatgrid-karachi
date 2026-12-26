@@ -1,4 +1,5 @@
 "use client";
+import { CivicQueue } from "./Civic";
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
@@ -51,6 +52,7 @@ export function Operator() {
   if (!camp || !record)
     return live?.data.relief.status === "loading" ? null : (
       <div className="panel" role="alert">
+        <CivicQueue view="Operator" />
         Station unavailable.{" "}
         {selected && (
           <button className="plain" onClick={() => select(undefined)}>
@@ -137,6 +139,7 @@ export function Operator() {
   return (
     <div className="station-desk">
       <ScreenHeading section="Operator" title="Stations" />
+      <CivicQueue view="Operator" />
       <div className="desk-totals">
         {counts.map(([label, value, Icon]) => (
           <div className="panel" key={label}>

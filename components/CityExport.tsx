@@ -41,7 +41,7 @@ function ExportForm() {
     (!end || Date.parse(t) <= Date.parse(end + "T23:59:59.999+05:00"));
   const reports = issues.filter((r) => (!live || r.version !== undefined) && period(r.created)),
     cleanups = events.filter((e) => period(e.start));
-  const station = (id: string) => camps.find((c) => c.id === id)?.name ?? id;
+  const station = (id: string) => camps.find((c) => c.id === id)?.name ?? "Station unavailable";
   const source = live
     ? camps.some((c) => c.record?.isDemo) || reports.some((r) => r.isDemo) || cleanups.some((e) => e.isDemo)
       ? "Database incl. demo"
@@ -104,10 +104,10 @@ function ExportForm() {
     },
     {
       name: "Facilities",
-      headers: ["ID", "Station", "Water", "Shade", "Cooling", "First aid", "ORS packets"],
+      headers: ["Station", "Water", "Shade", "Cooling", "First aid", "ORS packets"],
       rows: camps.map((c) => {
         const r = c.record ?? c.previewRecord;
-        return [c.id, c.name, flag(c.water), flag(r?.shade), flag(r?.cooling), flag(r?.aid), flag(r?.ors)];
+        return [c.name, flag(c.water), flag(r?.shade), flag(r?.cooling), flag(r?.aid), flag(r?.ors)];
       }),
     },
     {

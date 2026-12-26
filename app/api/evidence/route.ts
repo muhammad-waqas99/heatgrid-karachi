@@ -31,9 +31,11 @@ export async function POST(req: Request) {
     id = params.get("id"),
     report_id = params.get("report"),
     event_id = params.get("event"),
-    kind = event_id ? "after" : "before";
-  if (!isValidUuid(id) || !isValidUuid(report_id) || (event_id !== null && !isValidUuid(event_id)))
-    return reply(400);
+    kind = "before";
+  // Completion uploads must go through the active, versioned work assignment.
+  if (event_id !== null) return reply(409);
+  const photo = params.get("civic");
+  if (!isValidUuid(id) || !isValidUuid(report_id)) return reply(400);
   const type = req.headers.get("content-type") ?? "";
   if (!["image/jpeg", "image/webp", "image/png"].includes(type)) return reply(415);
   const size = Number(req.headers.get("content-length"));
@@ -46,35 +48,36 @@ export async function POST(req: Request) {
       data: { user },
     } = await client.auth.getUser(auth.slice(7));
     if (!user) return reply(401);
-    const report = await client
-      .from("waste_reports")
-      .select("reporter_id,status")
-      .eq("id", report_id)
-      .maybeSingle();
-    if (report.error) return reply(503);
-    if (!report.data) return reply(403);
-    const storage_path = user.id + "/" + report_id + "/" + id + ".jpg";
-    const existing = await client.from("report_evidence").select("*").eq("report_id", report_id);
-    if (existing.error) return reply(503);
-    const retry = existing.data.find((row) => row.storage_path === storage_path && row.event_id === event_id);
-    if (retry) return reply(200, retry);
-    if (event_id) {
-      const event = await client
-        .from("cleanup_events")
-        .select("id")
-        .eq("id", event_id)
-        .eq("report_id", report_id)
-        .eq("status", "completed")
+    const payload = { id: report_id, revision: Number(params.get("revision")), photo };
+    if (photo) {
+      if ((await client.rpc("civic_act", { cmd: "Photo check", payload })).error) return reply(403);
+    }
+    const storage_path = photo
+      ? "civic/" + crypto.randomUUID() + ".jpg"
+      : user.id + "/" + report_id + "/" + id + ".jpg";
+    if (!photo) {
+      const report = await client
+        .from("waste_reports")
+        .select("reporter_id,status")
+        .eq("id", report_id)
         .maybeSingle();
-      if (!event.data) return reply(403);
-      if (existing.data.some((row) => row.event_id === event_id)) return reply(409);
-    } else {
-      if (
-        report.data.reporter_id !== user.id ||
-        !["pending", "verified", "scheduled"].includes(report.data.status)
-      )
-        return reply(403);
-      if (existing.data.filter((row) => row.kind === "before").length >= 3) return reply(409);
+      if (report.error) return reply(503);
+      if (!report.data) return reply(403);
+
+      const existing = await client.from("report_evidence").select("*").eq("report_id", report_id);
+      if (existing.error) return reply(503);
+      const retry = existing.data.find(
+        (row) => row.storage_path === storage_path && row.event_id === event_id,
+      );
+      if (retry) return reply(200, retry);
+      {
+        if (
+          report.data.reporter_id !== user.id ||
+          !["pending", "verified", "scheduled"].includes(report.data.status)
+        )
+          return reply(403);
+        if (existing.data.filter((row) => row.kind === "before").length >= 3) return reply(409);
+      }
     }
     const reader = req.body.getReader(),
       chunks: Buffer[] = [];
@@ -92,9 +95,24 @@ export async function POST(req: Request) {
     if (count !== size) return reply(400);
     const body = await sanitizeImage(Buffer.concat(chunks), type).catch(() => null);
     if (!body) return reply(415);
-    const uploaded = await cfg.storage.storage
-      .from(bucket)
-      .upload(storage_path, body, { contentType: "image/jpeg", upsert: false, cacheControl: "0" });
+    const uploaded = await cfg.storage.storage.from(bucket).upload(storage_path, body, {
+      contentType: "image/jpeg",
+      upsert: false,
+      cacheControl: "0",
+      ...(photo
+        ? { metadata: { actor: user.id, job: report_id, kind: photo, revision: payload.revision } }
+        : {}),
+    });
+    if (photo) {
+      if (uploaded.error) return reply(503);
+      const saved = await client.rpc("civic_act", {
+        cmd: "Attach",
+        payload: { ...payload, path: storage_path },
+      });
+      // Let the orphan sweeper handle ambiguous network outcomes.
+      if (saved.error) return reply(saved.error.code === "42501" ? 403 : 409);
+      return reply(200, { saved: true });
+    }
     if (uploaded.error && Number(uploaded.error.statusCode) !== 409) return reply(503);
     let linked = false;
     try {

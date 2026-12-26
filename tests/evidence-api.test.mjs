@@ -35,9 +35,9 @@ test("evidence endpoint checks access, strips images, retries and cleans up fail
   const photo = await sharp({ create: { width: 20, height: 20, channels: 3, background: "blue" } })
     .png()
     .toBuffer();
-  function send(body = photo, token = "owner") {
+  function send(body = photo, token = "owner", extra = "") {
     return POST(
-      new Request(url, {
+      new Request(url + extra, {
         method: "POST",
         body,
         headers: {
@@ -64,6 +64,15 @@ test("evidence endpoint checks access, strips images, retries and cleans up fail
         h.get("authorization") === "Bearer owner" ? [{ reporter_id: user, status: "pending" }] : [],
       );
     if (path === "/rest/v1/report_evidence") return Response.json(attached);
+    if (path === "/rest/v1/rpc/civic_act") {
+      if (h.get("authorization") !== "Bearer owner")
+        return Response.json({ code: "42501", message: "Not assigned" }, { status: 403 });
+      const { cmd, payload } = JSON.parse(init.body);
+      assert.equal(payload.photo, "Completion");
+      assert.equal(payload.revision, 4);
+      if (cmd === "Attach") assert.match(payload.path, /^civic\/[a-f0-9-]+\.jpg$/);
+      return Response.json(report);
+    }
     if (path === "/rest/v1/rpc/attach_evidence") {
       if (conflict) return Response.json({ code: "PT409", message: "conflict" }, { status: 409 });
       const row = JSON.parse(init.body);
@@ -75,6 +84,13 @@ test("evidence endpoint checks access, strips images, retries and cleans up fail
         removed++;
         return Response.json([]);
       }
+      if (path.includes("/civic/"))
+        assert.deepEqual(JSON.parse(Buffer.from(h.get("x-metadata"), "base64").toString()), {
+          actor: user,
+          job: report,
+          kind: "Completion",
+          revision: 4,
+        });
       bytes = init.body;
       uploads++;
       return Response.json({ Key: path });
@@ -94,5 +110,13 @@ test("evidence endpoint checks access, strips images, retries and cleans up fail
   assert.equal((await send()).status, 200);
   assert.equal(uploads, 2);
   assert.equal(attached[0].storage_path, user + "/" + report + "/" + id + ".jpg");
+  const civic = "&civic=Completion&revision=4";
+  assert.equal((await send(photo, "other", civic)).status, 403);
+  assert.equal((await send(photo, "owner", "&event=" + id)).status, 409);
+  assert.equal((await send(Buffer.from("bad"), "owner", civic)).status, 415);
+  assert.equal(uploads, 2);
+  assert.equal((await send(photo, "owner", civic)).status, 200);
+  assert.equal(uploads, 3);
+  assert.equal(calls.filter(([p]) => p.endsWith("/rpc/civic_act")).length, 4);
   assert.ok(calls.filter(([p]) => p.startsWith("/rest/")).every(([, auth]) => auth !== "Bearer test-server"));
 });

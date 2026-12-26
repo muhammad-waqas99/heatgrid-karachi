@@ -150,7 +150,11 @@ begin
     raise exception 'A reviewed report was modified again';
   exception when sqlstate 'PT409' then null;
   end;
-  perform public.review_report(rejected_id, 1, 'reject');
+  begin
+    perform public.review_report(rejected_id, 1, 'reject');
+    raise exception 'Rejection without feedback was accepted';
+  exception when sqlstate 'PT409' then null; end;
+  perform public.civic_act('Reject',jsonb_build_object('id',rejected_id,'revision',1,'note','Location cannot be verified'));
   if not exists (
     select 1 from public.waste_reports where id = report_id and public_lat = 24.861 and public_lng = 67.031
       and lat = 24.8614 and lng = 67.0306 and status = 'verified' and version = 2

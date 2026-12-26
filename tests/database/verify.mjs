@@ -24,7 +24,7 @@ try {
     as $$ insert into realtime.test_broadcasts values ($1, $2, $3, $4) $$;
     create schema storage;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-    create table storage.objects (created_at timestamptz default now(), id uuid primary key default gen_random_uuid(), bucket_id text, name text, metadata jsonb, unique(bucket_id, name));
+    create table storage.objects (created_at timestamptz default now(), id uuid primary key default gen_random_uuid(), bucket_id text, name text, metadata jsonb, user_metadata jsonb, unique(bucket_id, name));
     alter table storage.objects enable row level security;
     grant usage on schema storage to anon, authenticated;
     grant select, insert, delete on storage.objects to anon, authenticated;
@@ -39,6 +39,7 @@ try {
     console.log(`Applied ${name}`);
   }
 
+  if (process.env.HEATGRID_CIVIC_BROWSER === "1") await (await import("./civic-browser.mjs")).testBrowser(database);
   const suites = (await readdir(new URL(".", import.meta.url))).filter((name) => (name.endsWith(".sql") && name !== "public-reads.sql")).sort();
   for (const name of suites) {
     await database.exec(await readFile(new URL(name, import.meta.url), "utf8"));

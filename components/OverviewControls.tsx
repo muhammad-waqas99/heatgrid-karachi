@@ -117,8 +117,10 @@ export function HoldExit({
   action,
   label,
   reset = false,
+  decision = false,
 }: {
   reset?: boolean;
+  decision?: boolean;
   action: () => Promise<void | boolean>;
   label: string;
 }) {
@@ -165,7 +167,7 @@ export function HoldExit({
         disabled={busy || done}
         onClick={() => dialog.current?.showModal()}
       >
-        {reset ? <RotateCcw size={16} /> : <LogOut size={16} />}
+        {decision ? <Check size={16} /> : reset ? <RotateCcw size={16} /> : <LogOut size={16} />}
         {label}
       </Tap>
       <Tap
@@ -191,7 +193,7 @@ export function HoldExit({
           if (!e.detail) dialog.current?.showModal();
         }}
       >
-        {done ? (reset ? "Reset" : "Signed out") : "Hold to confirm"}
+        {done ? (decision ? "Confirmed" : reset ? "Reset" : "Signed out") : "Hold to confirm"}
       </Tap>
       <dialog ref={dialog} aria-label={label}>
         <h2>{label}?</h2>

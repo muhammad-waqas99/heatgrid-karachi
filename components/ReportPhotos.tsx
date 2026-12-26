@@ -1,4 +1,5 @@
 "use client";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 import Image from "next/image";
 import { Camera, ImagePlus, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RefreshCw } from "lucide-react";
 import { useRef, useEffect, useState, type Dispatch, type SetStateAction } from "react";
@@ -12,7 +13,7 @@ export type Photo = {
   progress: number;
   error?: string;
 };
-type Item = { id: string; kind: string; blob?: Blob };
+type Item = { path?: string; id: string; kind: string; blob?: Blob };
 function ObjectPhoto({ blob, label }: { blob: Blob; label: string }) {
   const [src, set] = useState("");
   useEffect(() => {
@@ -227,9 +228,19 @@ export function Gallery({ items }: { items: Item[] }) {
         if (!live) return;
         if (item.blob) continue;
         try {
-          const result = await getEvidenceUrl(item.id);
-          if (!result.ok) throw Error();
-          const res = await fetch(result.data.url, { cache: "no-store", referrerPolicy: "no-referrer" });
+          let url: string;
+          if (item.path) {
+            const result = await getSupabaseBrowserClient()
+              ?.storage.from("heatgrid-evidence")
+              .createSignedUrl(item.path, 60);
+            if (!result?.data) throw Error();
+            url = result.data.signedUrl;
+          } else {
+            const result = await getEvidenceUrl(item.id);
+            if (!result.ok) throw Error();
+            url = result.data.url;
+          }
+          const res = await fetch(url, { cache: "no-store", referrerPolicy: "no-referrer" });
           if (!res.ok) throw Error();
           const blob = await res.blob();
           if (live) set((old) => ({ ...old, [item.id]: blob }));

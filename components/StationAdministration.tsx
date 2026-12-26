@@ -1,4 +1,5 @@
 "use client";
+import {useCivic} from "./Civic";
 import { AnimatedDisclosure } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
 
@@ -182,11 +183,12 @@ export function StationOccupancy({ stationId }: { stationId: string }) {
 
 export function OperatorAssignments() {
   const { camps, live } = usePreview();
+  const {data:civic}=useCivic();
   const { data, error, refresh } = useOperation(listOperators);
   const [query, search] = useState("");
   const matches = data?.filter((operator) => {
     const name = camps.find((c) => c.id === operator.station_id)?.name ?? "Unassigned";
-    return (operator.user_id + " " + name).toLowerCase().includes(query.trim().toLowerCase());
+    return ((civic.operators?.find(p=>p.id===operator.user_id)?.name??"Operator") + " " + name).toLowerCase().includes(query.trim().toLowerCase());
   });
   const mutation = useMutation();
 
@@ -206,7 +208,7 @@ export function OperatorAssignments() {
       {data?.length === 0 && <p>No operator accounts are provisioned.</p>}
       {matches?.map((operator) => (
         <form className="entry stack" key={operator.user_id} onSubmit={(event) => void save(event, operator.user_id)}>
-          <label className="field">Station for operator {operator.user_id}
+          <label className="field">Station for {civic.operators?.find(p=>p.id===operator.user_id)?.name??"operator"}
             <CustomSelect name="station" required defaultValue={operator.station_id ?? ""} disabled={!live?.data.relief.data}>
               <option value="">Select station</option>
               {camps.map((station) => <option value={station.id} key={station.id}>{station.name}</option>)}

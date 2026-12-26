@@ -1,4 +1,5 @@
 "use client";
+import { CivicQueue, CaseButton, useCivic, Phase } from "./Civic";
 import { notify } from "./Feedback";
 import { CityExport } from "./CityExport";
 import { ActivityTrend, Attention } from "./OperationsInsights";
@@ -6,8 +7,8 @@ import { waterStatus, staleMinutes } from "@/lib/engine/stations";
 import { AnimatedDisclosure } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
 
-import { createCleanup, getCleanupRoster, manageCleanup, reviewReport } from "@/lib/city";
-import type { CleanupParticipant } from "@/lib/database.types";
+import { createCleanup, reviewReport } from "@/lib/city";
+
 import { stationStatuses } from "@/lib/types";
 import { useActionId, useMutation } from "./useMutation";
 import { DataNotice } from "./DataNotice";
@@ -135,6 +136,63 @@ function Schedule({ report }: { report: Report }) {
   );
 }
 
+function CivicDirectory({ reports, events }: { reports?: Report[]; events?: Cleanup[] }) {
+  const { data } = useCivic();
+  const rows = reports ?? events ?? [];
+  if (!rows.length) return null;
+  return (
+    <div className="civic-directory">
+      <table aria-label={reports ? "Report review" : "Cleanup coordination"}>
+        <thead>
+          <tr>
+            <th>{reports ? "Report" : "Event"}</th>
+            <th>{reports ? "Reporter" : "Organizer"}</th>
+            <th>{reports ? "Severity" : "Joined"}</th>
+            <th>Review</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((item) => {
+            const job = data.jobs?.find((j) => (reports ? j.report === item.id : j.event === item.id));
+            return (
+              <tr key={item.id}>
+                <td>
+                  <Link className="text-link" href={(reports ? "/reports/" : "/cleanups/") + item.id}>
+                    {item.name}
+                  </Link>
+                  <small>
+                    {(reports ? job?.place : null) ?? item.area} ·{" "}
+                    {stamp("created" in item ? item.created : item.start)}
+                    {item.isDemo ? " · Demo" : ""}
+                  </small>
+                </td>
+                <td>{reports ? (job?.reporter ?? "Citizen") : (job?.organizer ?? "City operations")}</td>
+                <td>
+                  {"severity" in item ? (
+                    <strong data-level={item.severity}>{item.severity}</strong>
+                  ) : (
+                    <>
+                      {item.count} / {item.capacity}
+                      <progress aria-label="Registrations" value={item.count} max={item.capacity} />
+                    </>
+                  )}
+                </td>
+                <td>
+                  {job ? <CaseButton id={item.id} event={!!events} /> : item.status}
+                  {events && (
+                    <AnimatedDisclosure label="Crew checklist">
+                      <CleanupChecklist eventId={item.id} admin active={item.status === "Scheduled"} />
+                    </AnimatedDisclosure>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 function Moderation({ reports }: { reports: Report[] }) {
   const { setIssues, live } = usePreview();
   const mutation = useMutation();
@@ -169,42 +227,47 @@ function Moderation({ reports }: { reports: Report[] }) {
       <p>Check for duplicates, sensitive details and a suitable public location before verification.</p>
       {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
       {!reports.length && (!live || live.admin.status === "ready") && <p>No reports to review.</p>}
-      {reports.map((item) => (
-        <article key={item.id} className="entry">
-          <small>
-            {item.status} · {item.severity} severity · {stamp(item.created)}
-            {item.isDemo && " · Demo report"}
-          </small>
-          <h3>
-            <Link href={"/reports/" + item.id}>
-              {item.name} · {item.area}
-            </Link>
-          </h3>
-          <AnimatedDisclosure label="Report details" title={item.name}>
-            <p>{item.description}</p>
+      {live ? (
+        <CivicDirectory reports={reports} />
+      ) : (
+        reports.map((item) => (
+          <article key={item.id} className="entry">
             <small>
-              {item.area} · {item.status} · {stamp(item.updated)}
+              <Phase id={item.id} fallback={item.status} /> · {item.severity} severity · {stamp(item.created)}
+              {item.isDemo && " · Demo report"}
             </small>
-            <Link className="btn outline" href={"/reports/" + item.id}>
-              Open full report
-            </Link>
-          </AnimatedDisclosure>
-          {item.status === "Pending" && (
-            <div className="row">
-              <button className="btn" disabled={mutation.pending} onClick={() => review(item, "Verified")}>
-                Verify
-              </button>
-              <ConfirmAction
-                label="Reject report"
-                name={item.name + " · " + item.area}
-                busy={mutation.pending}
-                accept={() => review(item, "Rejected")}
-              />
-            </div>
-          )}
-          {item.status === "Verified" && <Schedule report={item} />}
-        </article>
-      ))}
+            <h3>
+              <Link href={"/reports/" + item.id}>
+                {item.name} · {item.area}
+              </Link>
+            </h3>
+            <AnimatedDisclosure label="Report details" title={item.name}>
+              <p>{item.description}</p>
+              <small>
+                {item.area} · <Phase id={item.id} fallback={item.status} /> · {stamp(item.updated)}
+              </small>
+              <Link className="btn outline" href={"/reports/" + item.id}>
+                Open full report
+              </Link>
+            </AnimatedDisclosure>
+
+            {!live && item.status === "Pending" && (
+              <div className="row">
+                <button className="btn" disabled={mutation.pending} onClick={() => review(item, "Verified")}>
+                  Verify
+                </button>
+                <ConfirmAction
+                  label="Reject report"
+                  name={item.name + " · " + item.area}
+                  busy={mutation.pending}
+                  accept={() => review(item, "Rejected")}
+                />
+              </div>
+            )}
+            {!live && item.status === "Verified" && <Schedule report={item} />}
+          </article>
+        ))
+      )}
     </section>
   );
 }
@@ -212,89 +275,43 @@ function Moderation({ reports }: { reports: Report[] }) {
 function ManageEvents({ events }: { events: Cleanup[] }) {
   const { setEvents, setIssues, live } = usePreview();
   const mutation = useMutation();
-  const [error, setError] = useState("");
-  async function manage(event: Cleanup, complete: boolean, now: Date, summary?: string) {
-    setError("");
-    if (complete && (!summary || now.getTime() < Date.parse(event.start))) {
-      return setError("Completion requires a summary and an event that has started.");
-    }
-    if (live) {
-      if (event.version === undefined) return;
-      const request = { id: event.id, expectedVersion: event.version };
-      await mutation.run(
-        () =>
-          complete && summary
-            ? manageCleanup({ ...request, action: "complete", summary })
-            : manageCleanup({ ...request, action: "cancel" }),
-        live.refresh,
-        complete ? "Cleanup completed and report resolved." : "Cleanup cancelled.",
-      );
-      return;
-    }
-    setEvents((previous) =>
-      previous.map((item) =>
-        item.id === event.id ? { ...item, status: complete ? "Completed" : "Cancelled", summary } : item,
-      ),
-    );
-    setIssues((previous) =>
-      previous.map((item) =>
-        item.id === event.report
-          ? { ...item, status: complete ? "Resolved" : "Verified", updated: now.toISOString() }
-          : item,
-      ),
-    );
+  async function cancel(event: Cleanup) {
+    if (live) return;
+    setEvents((previous) => previous.map((e) => (e.id === event.id ? { ...e, status: "Cancelled" } : e)));
+    setIssues((previous) => previous.map((r) => (r.id === event.report ? { ...r, status: "Verified" } : r)));
   }
   return (
     <section className="stack">
+      <CivicQueue view="Admin" />
       <h2>Cleanup coordination</h2>
       {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
       {!events.length && (!live || live.data.publicLayers.status === "ready") && (
         <p>No matching cleanup events.</p>
       )}
-      {error && <p role="alert">{error}</p>}
-      {events.map((event) => (
-        <article key={event.id} className="entry">
-          <h3>
-            <Link href={"/cleanups/" + event.id}>{event.name}</Link>
-          </h3>
-          <progress aria-label="Registrations" value={event.count} max={event.capacity || 1} />
-          <p>
-            {event.status} · {stamp(event.start)} · {event.count} of {event.capacity} joined
-          </p>
-          {live && <Roster id={event.id} />}
-          {live && (
-            <AnimatedDisclosure label="Crew checklist">
-              <CleanupChecklist eventId={event.id} admin active={event.status === "Scheduled"} />
-            </AnimatedDisclosure>
-          )}
-          {event.status === "Scheduled" && (!live || event.version !== undefined) && (
-            <form
-              className="stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                manage(event, true, new Date(), String(new FormData(e.currentTarget).get("summary")).trim());
-              }}
-            >
-              <label className="field">
-                Completion note
-                <textarea required maxLength={500} name="summary" />
-              </label>
-              <div className="row wrap">
-                <button className="btn" disabled={mutation.pending}>
-                  Complete and resolve
-                </button>
-                <ConfirmAction
-                  label="Cancel event"
-                  name={event.name}
-                  busy={mutation.pending}
-                  accept={() => manage(event, false, new Date())}
-                />
-              </div>
-            </form>
-          )}
-          {event.summary && <p>{event.summary}</p>}
-        </article>
-      ))}
+      {live ? (
+        <CivicDirectory events={events} />
+      ) : (
+        events.map((event) => (
+          <article key={event.id} className="entry">
+            <h3>
+              <Link href={"/cleanups/" + event.id}>{event.name}</Link>
+            </h3>
+            <progress aria-label="Registrations" value={event.count} max={event.capacity || 1} />
+            <p>
+              {event.status} · {stamp(event.start)} · {event.count} of {event.capacity} joined
+            </p>
+            {!live && event.status === "Scheduled" && (
+              <ConfirmAction
+                label="Cancel event"
+                name={event.name}
+                busy={mutation.pending}
+                accept={() => cancel(event)}
+              />
+            )}
+            {event.summary && <p>{event.summary}</p>}
+          </article>
+        ))
+      )}
     </section>
   );
 }
@@ -309,13 +326,17 @@ export function Admin() {
     [order, setOrder] = useState("Newest"),
     [sort, setSort] = useState("Default");
   const [filter, setFilter] = useState("");
+  const { data: civic } = useCivic();
+  const phase = (id: string, state: string) => civic.jobs?.find((j) => j.id === id)?.phase ?? state;
   const reviews = issues
     .filter(
       (i) =>
         (!live || i.version !== undefined) &&
-        (!filter || filter === i.status) &&
+        (!filter || filter === phase(i.id, i.status) || (filter === "Pending" && i.status === "Pending")) &&
         (!days || Date.parse(i.created) >= clock - days * 86400000) &&
-        (i.name + " " + i.area + " " + i.description).toLowerCase().includes(term.trim().toLowerCase()),
+        (i.name + " " + (civic.jobs?.find((j) => j.id === i.id)?.place ?? i.area) + " " + i.description)
+          .toLowerCase()
+          .includes(term.trim().toLowerCase()),
     )
     .sort((a, b) => (Date.parse(b.created) - Date.parse(a.created)) * (order === "Newest" ? 1 : -1));
   const [tab, setTab] = useState("Overview");
@@ -474,7 +495,8 @@ export function Admin() {
             Review status
             <CustomSelect value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="">All statuses</option>
-              {[...new Set(issues.map((i) => i.status))].map((v) => (
+              {live && !!civic.jobs?.length && <option value="Pending">All pending stages</option>}
+              {[...new Set(issues.map((i) => phase(i.id, i.status)))].map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </CustomSelect>
@@ -507,6 +529,7 @@ export function Admin() {
           </button>
         </div>
       )}
+      {tab === "Overview" && <CivicQueue view="Overview" />}
       {tab === "Overview" && (
         <section className="ops-overview">
           <div className="panel stack">
@@ -550,7 +573,7 @@ export function Admin() {
                       {i.name} · {i.area}
                     </strong>
                     <small>
-                      {i.status} · {stamp(i.updated)}
+                      {phase(i.id, i.status)} · {stamp(i.updated)}
                     </small>
                   </Link>
                 ))
@@ -800,42 +823,6 @@ export function Admin() {
           )}
         </div>
       </div>
-    </div>
-  );
-}
-
-function Roster({ id }: { id: string }) {
-  const mutation = useMutation();
-  const [members, setMembers] = useState<readonly CleanupParticipant[]>();
-  async function load() {
-    await mutation.run(
-      async () => {
-        const result = await getCleanupRoster(id);
-        if (result.ok) setMembers(result.data);
-        return result;
-      },
-      async () => {},
-      "Roster loaded.",
-    );
-  }
-  return (
-    <div className="stack roster">
-      <button className="plain" disabled={mutation.pending} onClick={load}>
-        {members ? "Refresh roster" : "View roster"}
-      </button>
-      {mutation.message?.error && <DataNotice error>{mutation.message.text}</DataNotice>}
-      {members &&
-        (members.length ? (
-          <ul>
-            {members.map((member) => (
-              <li key={member.userId}>
-                {member.userId} · {member.state}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No registrations.</p>
-        ))}
     </div>
   );
 }

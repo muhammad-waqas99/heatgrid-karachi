@@ -279,9 +279,8 @@ export const submitReport: CityMutations["submitReport"] = async (input) => {
 
   try {
     const { id, category, severity, description, lat, lng, stationId } = request;
-    const { data, error } = await access.data.client.rpc("submit_report", {
-      id, category, severity, description, lat, lng, station_id: stationId,
-    }).abortSignal(requestSignal()).single();
+    const args = { id, category, severity, description, lat, lng, station_id: stationId };
+    const {data,error}=await (input.landmark ? access.data.client.rpc("submit_civic_report",{...args,landmark:input.landmark}) : access.data.client.rpc("submit_report",args)).abortSignal(requestSignal()).single();
 
     if (error || !data) return { ok: false, error: reportError(error?.code) };
     notifyCityChange();

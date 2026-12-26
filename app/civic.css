@@ -1,0 +1,304 @@
+.civic {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 14px;
+}
+.civic > h3,
+.civic h2,
+.civic h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.civic h2 svg,
+.civic h3 svg {
+  color: var(--brand);
+  flex: none;
+}
+.civic :is(label, div, fieldset, article, span, form, input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.civic :is(p, small),
+.case-row small,
+.case-person small {
+  display: block;
+  line-height: 1.55;
+  white-space: normal;
+}
+.case-buttons,
+.case-row,
+.case-person {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.case-buttons {
+  gap: 7px;
+}
+.case-person,
+.case-row {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  text-align: left;
+  font-size: 14px;
+}
+.case-person > span:first-child {
+  display: grid;
+  place-items: center;
+  color: var(--brand);
+  background: var(--soft);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.case-person > .case-buttons,
+.case-row > .case-drawer {
+  margin-inline-start: auto;
+}
+.case-row > div:first-child:not(.disclosure) {
+  flex: 1 1 180px;
+}
+.case-list {
+  max-height: min(50dvh, 395px);
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.case-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+  gap: 10px;
+}
+.case-action > button,
+.case-drawer > button {
+  font-size: 13px;
+  padding: 9px 12px;
+  background: var(--soft);
+  color: var(--brand);
+  border-radius: 11px;
+  min-height: 40px;
+}
+.case-action > button:hover,
+.case-drawer > button:hover {
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.case-drawer .case-buttons .case-action:first-child > button,
+.case-buttons > .case-action:first-child > button {
+  color: var(--hg-surface);
+  background: var(--brand);
+}
+.case-drawer > dialog.hg-pop {
+  margin: 0 0 0 auto;
+  width: min(620px, 100vw);
+  border-radius: 18px 0 0 18px;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+.case-map {
+  position: relative;
+  isolation: isolate;
+}
+.case-map .map-frame,
+.city-ops .dashboard .case-map .map-frame,
+.case-drawer .case-map .map-frame {
+  height: clamp(175px, 28dvh, 270px);
+  min-height: 0;
+  border-radius: 13px;
+}
+.case-trail {
+  list-style: none;
+  padding: 0 0 0 12px;
+  overflow: auto;
+  max-height: 340px;
+  scrollbar-width: thin;
+}
+.case-trail li {
+  position: relative;
+  padding: 0 0 15px 19px;
+  border-left: 2px solid var(--line);
+  font-size: 14px;
+}
+.case-trail li:before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 4px var(--soft);
+}
+.case-trail li:first-child:before {
+  background: #079780;
+}
+.case-trail p {
+  background: var(--subtle);
+  padding: 9px 12px;
+  border-radius: 10px;
+  margin-top: 6px;
+}
+.case-cover .photo-thumb {
+  width: 100%;
+  height: 175px;
+}
+.case-cover .photo-thumb img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+.civic .field input[type="file"] {
+  padding: 10px;
+  white-space: normal;
+}
+.civic .field input::file-selector-button {
+  color: var(--brand);
+  cursor: pointer;
+  margin-right: 8px;
+}
+.civic .badge,
+.case-row .badge {
+  white-space: normal;
+}
+.civic progress {
+  width: 100%;
+}
+.cleanup-hub .event-browser .glide {
+  display: flex;
+  overflow: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: thin;
+}
+.cleanup-hub .event-browser .glide button {
+  min-width: max-content;
+}
+@media (max-width: 600px) {
+  .case-drawer > dialog.hg-pop {
+    margin: auto 0 0;
+    height: auto;
+    max-height: 93dvh;
+    border-radius: 18px 18px 0 0;
+  }
+  .case-drawer .hg-pop > .stack {
+    padding: 14px;
+  }
+  .case-row > .case-drawer {
+    margin-inline-start: 0;
+  }
+  .case-action > button,
+  .case-drawer > button {
+    min-height: 44px;
+  }
+  .civic .row {
+    flex-wrap: wrap;
+  }
+  .case-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .case-drawer > dialog.hg-pop[open] {
+    animation: caseSlide 0.23s ease-out;
+  }
+  @keyframes caseSlide {
+    from {
+      opacity: 0;
+      transform: translateX(18px);
+    }
+  }
+}
+.civic-directory {
+  container-type: inline-size;
+  min-width: 0;
+  max-height: 78dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.civic-directory table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 14px;
+}
+.civic-directory th,
+.civic-directory td {
+  text-align: left;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  vertical-align: middle;
+}
+.civic-directory th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--subtle);
+  font-size: 12px;
+}
+.civic-directory th:first-child,
+.civic-directory th:last-child {
+  width: 32%;
+}
+.civic-directory tbody tr:hover {
+  background: var(--subtle);
+}
+.civic-directory small {
+  display: block;
+  margin-top: 6px;
+}
+.civic-directory [data-level="High"] {
+  color: var(--danger);
+}
+.civic-directory progress {
+  width: 100%;
+  height: 7px;
+}
+.civic-directory td > .case-row {
+  border: 0;
+  padding: 0 0 4px;
+}
+.civic-directory td > .case-row > .case-drawer {
+  margin: 0;
+}
+.civic-directory td > .disclosure > button {
+  font-size: 13px;
+}
+@container (max-width:690px) {
+  .civic-directory table,
+  .civic-directory tbody {
+    display: block;
+  }
+  .civic-directory thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .civic-directory tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 14px;
+    gap: 9px;
+    border-bottom: 1px solid var(--line);
+  }
+  .civic-directory tbody td {
+    padding: 0;
+    border: none;
+    min-width: 0;
+  }
+  .civic-directory tbody td:first-child,
+  .civic-directory tbody td:last-child {
+    grid-column: 1/-1;
+  }
+  .civic-directory td > .case-row {
+    justify-content: space-between;
+  }
+}

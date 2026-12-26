@@ -93,7 +93,15 @@ export function ReportForm() {
     const severity = reportSeverities.find((level) => level === String(data.get("severity")).toLowerCase());
     if (!category || !severity) return setError("Choose a report category and severity.");
     if (live) {
-      const input = { category, severity, description, lat: pin[0], lng: pin[1], stationId };
+      const input = {
+        category,
+        severity,
+        description,
+        lat: pin[0],
+        lng: pin[1],
+        landmark: area.trim() || undefined,
+        stationId,
+      };
       const id = actionId(input);
       if (await mutation.run(() => submitReport({ ...input, id }), live.refresh, "Report submitted.")) {
         save(id);
@@ -228,18 +236,17 @@ export function ReportForm() {
             <span className="phase">2</span>Describe the issue
           </h2>
           <fieldset className="stack" disabled={!!saved || mutation.pending}>
-            {!live && (
-              <label className="field">
-                Public landmark
-                <input
-                  required
-                  maxLength={100}
-                  value={area}
-                  onChange={(e) => setArea(e.target.value)}
-                  placeholder="Park entrance or street corner"
-                />
-              </label>
-            )}
+            <label className="field">
+              Public landmark {live && "· optional"}
+              <input
+                required={!live}
+                minLength={2}
+                maxLength={100}
+                value={area}
+                onChange={(e) => setArea(e.target.value)}
+                placeholder="Park entrance or street corner"
+              />
+            </label>
             <div className="issue-fields">
               <label className="field">
                 Category
@@ -269,9 +276,7 @@ export function ReportForm() {
             </label>
             <small>
               Up to 500 characters.{" "}
-              {live
-                ? "Include a public landmark in the description if useful."
-                : "Use fictional details in this preview."}
+              {live ? "Avoid sharing private details." : "Use fictional details in this preview."}
             </small>
             <label className="row">
               <input

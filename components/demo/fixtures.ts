@@ -45,7 +45,7 @@ export interface Report extends Place {
 }
 
 export interface Cleanup extends Place {
-  report: string;
+  report: string | null;
   version?: number;
   isDemo?: boolean;
   start: string;

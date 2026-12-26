@@ -43,7 +43,7 @@ export function CustomPopover({ label, children, className = "", onChange, title
         ref={ref}
         id={id}
         aria-label={title}
-        onClose={() => toggle(false)}
+        onClose={(e) => { if (e.currentTarget === e.target) toggle(false); }}
         onClick={(e) => {
           if (e.target === ref.current) ref.current.close();
         }}

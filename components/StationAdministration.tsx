@@ -2,7 +2,7 @@
 import { AnimatedDisclosure } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
 
-import { useCallback, type FormEvent } from "react";
+import { useState, useCallback, type FormEvent } from "react";
 import type { PublicStation } from "@/lib/types";
 import type { ReliefPartner } from "@/lib/database.types";
 import {
@@ -183,6 +183,11 @@ export function StationOccupancy({ stationId }: { stationId: string }) {
 export function OperatorAssignments() {
   const { camps, live } = usePreview();
   const { data, error, refresh } = useOperation(listOperators);
+  const [query, search] = useState("");
+  const matches = data?.filter((operator) => {
+    const name = camps.find((c) => c.id === operator.station_id)?.name ?? "Unassigned";
+    return (operator.user_id + " " + name).toLowerCase().includes(query.trim().toLowerCase());
+  });
   const mutation = useMutation();
 
   async function save(event: FormEvent<HTMLFormElement>, userId: string) {
@@ -194,10 +199,12 @@ export function OperatorAssignments() {
   return (
     <section className="stack">
       <h2>Operator assignments</h2>
+      <label className="field">Find operator or station<input type="search" value={query} onChange={e=>search(e.target.value)}/></label>
+      {data?.length && !matches?.length ? <p>No matching assignments.</p>:null}
       {error && <DataNotice error retry={() => void refresh()}>{error}</DataNotice>}
       {!data && !error && <DataNotice loading>Loading operators…</DataNotice>}
       {data?.length === 0 && <p>No operator accounts are provisioned.</p>}
-      {data?.map((operator) => (
+      {matches?.map((operator) => (
         <form className="entry stack" key={operator.user_id} onSubmit={(event) => void save(event, operator.user_id)}>
           <label className="field">Station for operator {operator.user_id}
             <CustomSelect name="station" required defaultValue={operator.station_id ?? ""} disabled={!live?.data.relief.data}>

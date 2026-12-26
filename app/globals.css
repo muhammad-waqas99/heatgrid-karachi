@@ -9,6 +9,7 @@
 @import "./journey.css";
 @import "./fieldwork.css";
 @import "./activity.css";
+@import "./operations.css";
 
 @theme inline {
   --font-sans: var(--font-inter), Arial, sans-serif;

@@ -9,6 +9,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { DataNotice } from "./DataNotice";
 import { StockHistory } from "./StockHistory";
 import { InventorySetup } from "./InventorySetup";
+import { Glide } from "./Motion";
 import { usePreview } from "./demo/Preview";
 import { stamp } from "./demo/fixtures";
 import { useActionId, useMutation } from "./useMutation";
@@ -90,6 +91,7 @@ function StockActions({
 
 export function StockPanel({ stationId }: { stationId?: string }) {
   const { live, camps, clock } = usePreview();
+  const [scope, show] = useState("Low stock");
   const [snapshot, setSnapshot] = useState<StationStockSnapshot>();
   const [error, setError] = useState("");
   const mutation = useMutation();
@@ -142,7 +144,9 @@ export function StockPanel({ stationId }: { stationId?: string }) {
   }
 
   const requests = snapshot?.restocks ?? [];
-  const inventory = (snapshot?.inventory ?? []).filter((stock) => stationId || stock.qty <= stock.lowQty);
+  const inventory = (snapshot?.inventory ?? []).filter(
+    (stock) => stationId || scope === "All inventory" || stock.qty <= stock.lowQty,
+  );
   const stationName = (id: string) => camps.find((camp) => camp.id === id)?.name ?? "Station";
 
   return (
@@ -163,8 +167,19 @@ export function StockPanel({ stationId }: { stationId?: string }) {
         <p>
           {stationId
             ? "No stock has been configured for this station."
-            : "No tracked supplies are below their threshold."}
+            : scope === "All inventory"
+              ? "No inventory has been configured."
+              : "No tracked supplies are at or below their threshold."}
         </p>
+      )}
+      {!stationId && (
+        <Glide selected={scope}>
+          {["Low stock", "All inventory"].map((n) => (
+            <button aria-pressed={scope === n} key={n} onClick={() => show(n)}>
+              {n}
+            </button>
+          ))}
+        </Glide>
       )}
       {!!inventory.length && (
         <div className="balances">

@@ -1,3 +1,4 @@
+import { demoRole } from "./localDemo";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { DatabaseRows, OperationsWrites } from "./database.types";
 import type { RpcContracts } from "./rpc";
@@ -29,7 +30,7 @@ export type HeatGridClient = SupabaseClient<SupabaseDatabase>;
 let browserClient: HeatGridClient | null | undefined;
 
 export function getSupabaseBrowserClient(): HeatGridClient | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || demoRole()) return null;
   if (browserClient !== undefined) return browserClient;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();

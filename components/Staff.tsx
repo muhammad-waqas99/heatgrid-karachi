@@ -1,5 +1,8 @@
 "use client";
-import { staleMinutes } from "@/lib/engine/stations";
+import { notify } from "./Feedback";
+import { CityExport } from "./CityExport";
+import { ActivityTrend, Attention } from "./OperationsInsights";
+import { waterStatus, staleMinutes } from "@/lib/engine/stations";
 import { AnimatedDisclosure } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
 
@@ -12,19 +15,27 @@ import { StockPanel } from "./StockPanel";
 import { Forecast } from "./Forecast";
 import { CleanupChecklist } from "./CleanupChecklist";
 import { CoveragePanel } from "./CoveragePanel";
-import {
-  StationDetailsForm,
-  OperatorAssignments,
-  PartnerDirectory,
-} from "./StationAdministration";
+import { StationDetailsForm, OperatorAssignments, PartnerDirectory } from "./StationAdministration";
 import { ReliefRequestQueue } from "./CitizenTools";
 import { Analytics, Resources } from "./Charts";
-import { CalendarDays, ClipboardList, Download, Droplet, Clock3 } from "lucide-react";
+import {
+  CalendarDays,
+  ClipboardList,
+  LayoutGrid,
+  Tent,
+  MapPinned,
+  Boxes,
+  Users,
+  Handshake,
+  Inbox,
+  Droplet,
+  Clock3,
+} from "lucide-react";
 import { SearchBox, ConfirmAction } from "./Controls";
 import { Metric, StationChart, RecordTable } from "./Dashboard";
 import { MapLoader } from "./MapLoader";
 import { Glide, useEntrance } from "./Motion";
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, useEffect, type FormEvent } from "react";
 import Link from "next/link";
 import { usePreview } from "./demo/Preview";
 import { available, checkLabel, stamp, titleCase, type Cleanup, type Report } from "./demo/fixtures";
@@ -169,7 +180,15 @@ function Moderation({ reports }: { reports: Report[] }) {
               {item.name} · {item.area}
             </Link>
           </h3>
-          <p>{item.description}</p>
+          <AnimatedDisclosure label="Report details" title={item.name}>
+            <p>{item.description}</p>
+            <small>
+              {item.area} · {item.status} · {stamp(item.updated)}
+            </small>
+            <Link className="btn outline" href={"/reports/" + item.id}>
+              Open full report
+            </Link>
+          </AnimatedDisclosure>
           {item.status === "Pending" && (
             <div className="row">
               <button className="btn" disabled={mutation.pending} onClick={() => review(item, "Verified")}>
@@ -190,8 +209,8 @@ function Moderation({ reports }: { reports: Report[] }) {
   );
 }
 
-function ManageEvents() {
-  const { events, setEvents, setIssues, live } = usePreview();
+function ManageEvents({ events }: { events: Cleanup[] }) {
+  const { setEvents, setIssues, live } = usePreview();
   const mutation = useMutation();
   const [error, setError] = useState("");
   async function manage(event: Cleanup, complete: boolean, now: Date, summary?: string) {
@@ -230,7 +249,7 @@ function ManageEvents() {
       <h2>Cleanup coordination</h2>
       {mutation.message && <DataNotice error={mutation.message.error}>{mutation.message.text}</DataNotice>}
       {!events.length && (!live || live.data.publicLayers.status === "ready") && (
-        <p>No cleanup events yet.</p>
+        <p>No matching cleanup events.</p>
       )}
       {error && <p role="alert">{error}</p>}
       {events.map((event) => (
@@ -238,6 +257,7 @@ function ManageEvents() {
           <h3>
             <Link href={"/cleanups/" + event.id}>{event.name}</Link>
           </h3>
+          <progress aria-label="Registrations" value={event.count} max={event.capacity || 1} />
           <p>
             {event.status} · {stamp(event.start)} · {event.count} of {event.capacity} joined
           </p>
@@ -298,43 +318,68 @@ export function Admin() {
         (i.name + " " + i.area + " " + i.description).toLowerCase().includes(term.trim().toLowerCase()),
     )
     .sort((a, b) => (Date.parse(b.created) - Date.parse(a.created)) * (order === "Newest" ? 1 : -1));
-  const [tab, setTab] = useState("Stations");
+  const [tab, setTab] = useState("Overview");
+  const [eventTerm, findEvent] = useState("");
+  const [eventOrder, orderEvents] = useState("Soonest");
+  const filteredEvents = events
+    .filter((e) =>
+      (e.name + " " + e.area + " " + e.status).toLowerCase().includes(eventTerm.toLowerCase().trim()),
+    )
+    .sort((a, b) => (Date.parse(a.start) - Date.parse(b.start)) * (eventOrder === "Soonest" ? 1 : -1));
   const [stale, setStale] = useState(false);
   const [selectedStation, setSelectedStation] = useState("");
   const dashboard = useRef<HTMLDivElement>(null);
   useEntrance(dashboard, tab, ".plot,.entry");
-  const pending = issues.filter((item) => item.status === "Pending").length;
+  useEffect(() => {
+    const active = dashboard.current?.parentElement?.querySelector<HTMLElement>(
+      ".ops-tabs button[aria-pressed=true]",
+    );
+    const rail = active?.parentElement;
+    if (rail && active && rail.scrollWidth > rail.clientWidth) {
+      rail.scrollTo({
+        left: active.offsetLeft - (rail.clientWidth - active.offsetWidth) / 2,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    }
+  }, [tab]);
+  const pending = issues.filter(
+    (item) => (!live || item.version !== undefined) && item.status === "Pending",
+  ).length;
   const scheduled = events.filter((event) => event.status === "Scheduled").length;
   const open = camps.filter((camp) => camp.open).length;
   const stationsReady = !live || Boolean(live.data.relief.data);
   const reportsReady = !live || Boolean(live.admin.data);
   const eventsReady = !live || Boolean(live.data.publicLayers.data);
-  const hasSnapshot = stationsReady && reportsReady && eventsReady;
+  const hasSnapshot =
+    stationsReady &&
+    reportsReady &&
+    eventsReady &&
+    !live?.admin.error &&
+    !live?.data.relief.error &&
+    !live?.data.publicLayers.error;
   const showAnalytics =
     (tab === "Stations" && stationsReady) ||
     (tab === "Reports" && reportsReady) ||
     (tab === "Cleanups" && eventsReady);
-  function downloadSummary() {
-    const rows = [
-      ["Metric", "Count"],
-      ["Stations", camps.length],
-      ["Open stations", open],
-      ["Pending reports", pending],
-      ["Verified reports", issues.filter((item) => item.status === "Verified").length],
-      ["Resolved reports", issues.filter((item) => item.status === "Resolved").length],
-      ["Scheduled cleanups", scheduled],
-      ["Completed cleanups", events.filter((event) => event.status === "Completed").length],
-    ];
-    const url = URL.createObjectURL(
-      new Blob([rows.map((row) => row.join(",")).join("\n")], { type: "text/csv" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "heatgrid-city-summary.csv";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  function openStation(id: string) {
+    setQuery("");
+    setArea("");
+    setState("");
+    setStale(false);
+    setSelectedStation(id);
+    setTab("Stations");
   }
-
+  const tabIcons: Record<string, typeof Tent> = {
+    Overview: LayoutGrid,
+    Stations: Tent,
+    Reports: ClipboardList,
+    Cleanups: CalendarDays,
+    Coverage: MapPinned,
+    Stock: Boxes,
+    Operators: Users,
+    Partners: Handshake,
+    Requests: Inbox,
+  };
   const visible = camps.filter(
     (c) =>
       (!area || area === c.area) &&
@@ -346,34 +391,52 @@ export function Admin() {
   if (sort === "Newest check") visible.sort((a, b) => (a.age ?? Infinity) - (b.age ?? Infinity));
   const active = visible.find((camp) => camp.id === selectedStation);
   return (
-    <>
-      <div className="row between workspace-title">
-        <ScreenHeading section="Admin" title="Karachi operations" />
-        {live && hasSnapshot && (
-          <button className="btn outline" onClick={downloadSummary}>
-            <Download size={17} />
-            Download city summary
-          </button>
-        )}
+    <div className="city-ops">
+      <div className="row between wrap workspace-title">
+        <div>
+          <ScreenHeading section="Admin" title="City operations" />
+          <small>
+            Karachi · {live ? "Database snapshot" : "Demo workspace"} ·{" "}
+            {new Date(clock).toLocaleTimeString("en-GB", {
+              timeZone: "Asia/Karachi",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}{" "}
+            PKT
+          </small>
+        </div>
+        <div className="row wrap">
+          {live && (
+            <button className="plain" onClick={() => void live.refresh()}>
+              Refresh
+            </button>
+          )}
+          {hasSnapshot && <CityExport />}
+        </div>
       </div>
       <div className="metrics">
         <Metric
+          animated
           icon={Droplet}
           label="Open stations"
           tone="blue"
           value={stationsReady ? open : undefined}
-          detail={camps.filter(available).length + " fresh & open"}
+          detail={camps.filter((c) => waterStatus(c) === "Available").length + " with confirmed water"}
         />
         <Metric
+          animated
           icon={Clock3}
           label="Stale checks"
           tone="rust"
           value={
-            stationsReady ? camps.filter((camp) => camp.age !== null && camp.age >= staleMinutes).length : undefined
+            stationsReady
+              ? camps.filter((camp) => camp.age !== null && camp.age >= staleMinutes).length
+              : undefined
           }
-          detail="At least an hour old"
+          detail={staleMinutes + "+ minutes old"}
         />
         <Metric
+          animated
           icon={ClipboardList}
           label="Pending reports"
           tone="teal"
@@ -381,6 +444,7 @@ export function Admin() {
           detail="Awaiting review"
         />
         <Metric
+          animated
           icon={CalendarDays}
           label="Cleanups"
           tone="purple"
@@ -391,12 +455,17 @@ export function Admin() {
       <Glide selected={tab} className="ops-tabs">
         {[
           ...["Overview", "Stations", "Reports", "Cleanups", "Coverage", "Stock"],
-          ...(live ? ["Requests", "Operators", "Partners"] : []),
-        ].map((name) => (
-          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
-            {name}
-          </button>
-        ))}
+          "Operators",
+          ...(live ? ["Requests", "Partners"] : []),
+        ].map((name) => {
+          const Icon = tabIcons[name];
+          return (
+            <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+              <Icon size={16} />
+              {name}
+            </button>
+          );
+        })}
       </Glide>
       {tab === "Reports" && (
         <div className="toolstrip">
@@ -439,7 +508,7 @@ export function Admin() {
         </div>
       )}
       {tab === "Overview" && (
-        <section className="command-grid">
+        <section className="ops-overview">
           <div className="panel stack">
             <div className="row between wrap">
               <h2>Citywide relief</h2>
@@ -467,6 +536,8 @@ export function Admin() {
             ) : (
               <DataNotice loading>Loading stations</DataNotice>
             )}
+          </div>
+          <div className="panel stack ops-recent">
             <h2>Recent report updates</h2>
             {reportsReady ? (
               issues
@@ -488,7 +559,7 @@ export function Admin() {
             )}
             {reportsReady && !issues.length && <p>No recent reports.</p>}
           </div>
-          <div className="stack">
+          <div className="stack ops-side">
             <div className="panel stack">
               <h2>Review queue</h2>
               <button
@@ -519,16 +590,30 @@ export function Admin() {
                     setTab("Stations");
                   }}
                 />
-                <Resources camps={camps} />
               </>
             )}
           </div>
+          {stationsReady && <Attention station={openStation} stock={() => setTab("Stock")} />}
+          {reportsReady && <ActivityTrend />}
+          {stationsReady && <Resources camps={camps} />}
           {reportsReady && (
             <div className="report-overview">
               <Analytics tab="Reports" />
             </div>
           )}
         </section>
+      )}
+      {tab === "Cleanups" && (
+        <div className="toolstrip">
+          <SearchBox label="Search cleanups" value={eventTerm} onChange={findEvent} />
+          <label className="field">
+            Start date
+            <CustomSelect value={eventOrder} onChange={(e) => orderEvents(e.target.value)}>
+              <option>Soonest</option>
+              <option>Latest</option>
+            </CustomSelect>
+          </label>
+        </div>
       )}
       <div className="dashboard" data-section={tab} ref={dashboard}>
         <aside className="analytics" aria-label={tab + " analytics"}>
@@ -542,7 +627,7 @@ export function Admin() {
                     ? "Matching reports"
                     : "Karachi"}
               </small>
-              <Analytics tab={tab} reports={reviews} stations={visible} />
+              <Analytics tab={tab} reports={reviews} stations={visible} cleanups={filteredEvents} />
             </>
           )}
         </aside>
@@ -562,11 +647,11 @@ export function Admin() {
             <DataNotice loading>Loading reports…</DataNotice>
           )}
           {tab === "Reports" && reportsReady && <Moderation reports={reviews} />}
-          {tab === "Cleanups" && eventsReady && <ManageEvents />}
+          {tab === "Cleanups" && eventsReady && <ManageEvents events={filteredEvents} />}
           {tab === "Coverage" && <CoveragePanel />}
-          {tab === "Stock" && <StockPanel />}
+          {tab === "Stock" && (live ? <StockPanel /> : <DemoSupplies />)}
           {tab === "Requests" && <ReliefRequestQueue />}
-          {tab === "Operators" && <OperatorAssignments />}
+          {tab === "Operators" && (live ? <OperatorAssignments /> : <DemoAssignment />)}
           {tab === "Partners" && <PartnerDirectory />}
           {tab === "Stations" && stationsReady && (
             <section className="stack">
@@ -684,6 +769,20 @@ export function Admin() {
                           </button>
                         </h3>
                         <small>{camp.area}</small>
+                        <AnimatedDisclosure label="Site details" title={camp.name}>
+                          <p>
+                            {(camp.record ?? camp.previewRecord)?.address} · {camp.hours}
+                          </p>
+                          <small>
+                            {camp.point.join(", ")} · {checkLabel(camp)}
+                          </small>
+                          <p>
+                            {waterStatus(camp)} · Shade {resourceLabel(camp.shade)} · ORS{" "}
+                            {resourceLabel((camp.record ?? camp.previewRecord)?.ors ?? null)} · First aid{" "}
+                            {resourceLabel((camp.record ?? camp.previewRecord)?.aid ?? null)}
+                          </p>
+                        </AnimatedDisclosure>
+                        {!live && camp.previewRecord && <StationDetailsForm station={camp.previewRecord} />}
                         {live && camp.record && <StationDetailsForm station={camp.record} admin />}
                       </td>
                       <td>
@@ -700,8 +799,8 @@ export function Admin() {
             </section>
           )}
         </div>
-      </div>{" "}
-    </>
+      </div>
+    </div>
   );
 }
 
@@ -738,5 +837,74 @@ function Roster({ id }: { id: string }) {
           <p>No registrations.</p>
         ))}
     </div>
+  );
+}
+
+function DemoAssignment() {
+  const { camps, assignedId, setDemoAssignment } = usePreview();
+  const [selected, choose] = useState(assignedId ?? "");
+  return (
+    <section className="stack">
+      <h2>Operator assignments</h2>
+      <div className="entry">
+        <strong>Demo operator</strong>
+        <p>{camps.find((c) => c.id === assignedId)?.name ?? "Unassigned"}</p>
+      </div>
+      <label className="field">
+        Assign demo operator
+        <CustomSelect value={selected} onChange={(e) => choose(e.target.value)}>
+          {camps.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </CustomSelect>
+      </label>
+      <button
+        className="btn"
+        disabled={selected === assignedId}
+        onClick={() => {
+          setDemoAssignment?.(selected);
+          notify("Demo assignment updated.", "success");
+        }}
+      >
+        Save demo assignment
+      </button>
+      <small>Only this preview is affected. Changes reset on refresh or role switch.</small>
+    </section>
+  );
+}
+
+function DemoSupplies() {
+  const { camps } = usePreview();
+  const [term, search] = useState("");
+  const matches = camps.filter((c) =>
+    (c.name + " " + c.area).toLowerCase().includes(term.trim().toLowerCase()),
+  );
+  return (
+    <section className="stack">
+      <div className="row between wrap">
+        <h2>Supply checks</h2>
+        <SearchBox label="Search supplies by station" value={term} onChange={search} />
+      </div>
+      <small>
+        Sample facility checks only. Stock quantities, consumption and restocks require a connected
+        administrator account.
+      </small>
+      <RecordTable label="Supply checks" columns={["Station", "Water", "ORS packets", "Last check"]}>
+        {matches.map((c) => (
+          <tr key={c.id}>
+            <td>
+              <strong>{c.name}</strong>
+              <small>{c.area}</small>
+            </td>
+            <td>{waterStatus(c)}</td>
+            <td>{resourceLabel(c.previewRecord?.ors ?? null)}</td>
+            <td>{checkLabel(c)}</td>
+          </tr>
+        ))}
+      </RecordTable>
+      {!matches.length && <p>No matching stations.</p>}
+    </section>
   );
 }

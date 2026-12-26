@@ -226,6 +226,7 @@ try {
   console.log("HG-16 cleanup stability, cancellation and preview withdrawal passed");
   await open("/admin");
   await page.locator(".gate button").click();
+  await button("Stations").click();
   await page.getByPlaceholder("Search stations").fill("Saddar");
   await page.getByText("2 matching stations").waitFor();
   await button("Reset filters").click();

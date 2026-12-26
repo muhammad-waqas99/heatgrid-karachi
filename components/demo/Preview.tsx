@@ -1,5 +1,6 @@
 "use client";
 
+import { demoRole } from "@/lib/localDemo";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { UseCityDataResult } from "@/hooks/useCityData";
 import type { UseSessionResult } from "@/hooks/useSession";
@@ -11,6 +12,7 @@ function usePreviewState(startedAt: number) {
   const [start] = useState(startedAt);
   const [clock, setClock] = useState(start);
   const [demo] = useState(() => createPreview(start));
+  const [assignedId, setDemoAssignment] = useState(demo.assignedId);
   const [records, setCamps] = useState(demo.stations);
   useEffect(() => {
     const refresh = () => setClock(Date.now());
@@ -30,10 +32,7 @@ function usePreviewState(startedAt: number) {
           Math.max(
             0,
             Math.floor(
-              (clock -
-                (camp.source === "operator" && camp.age === 0
-                  ? (camp.checkedAt ?? start)
-                  : start)) /
+              (clock - (camp.source === "operator" && camp.age === 0 ? (camp.checkedAt ?? start) : start)) /
                 60000,
             ),
           ),
@@ -41,13 +40,15 @@ function usePreviewState(startedAt: number) {
   const [issues, setIssues] = useState(demo.reports);
   const [events, setEvents] = useState(demo.events);
   const [destination, setDestination] = useState<Place>();
-  const [workspace, setWorkspace] = useState<"Citizen" | "Operator" | "Admin">();
+  const [workspace, setWorkspace] = useState<"Citizen" | "Operator" | "Admin" | undefined>(() => {
+    const role = demoRole();
+    return role && role !== "Guest" ? role : undefined;
+  });
   return {
     camps,
-    publicReports: issues.filter((issue) =>
-      ["Verified", "Scheduled", "Resolved"].includes(issue.status),
-    ),
-    assignedId: demo.assignedId,
+    publicReports: issues.filter((issue) => ["Verified", "Scheduled", "Resolved"].includes(issue.status)),
+    assignedId,
+    setDemoAssignment,
     weather: demo.weather,
     clock,
     setCamps,
@@ -74,21 +75,19 @@ export interface LiveWorkspace {
   refresh: () => Promise<void>;
 }
 
-type WorkspaceContext = Omit<ReturnType<typeof usePreviewState>, "weather" | "assignedId"> & {
+type WorkspaceContext = Omit<
+  ReturnType<typeof usePreviewState>,
+  "weather" | "assignedId" | "setDemoAssignment"
+> & {
   live?: LiveWorkspace;
   assignedId?: string;
+  setDemoAssignment?: (id: string) => void;
   weather: ReturnType<typeof usePreviewState>["weather"] | null;
 };
 
 export const PreviewContext = createContext<WorkspaceContext | null>(null);
 
-export function PreviewProvider({
-  children,
-  startedAt,
-}: {
-  children: ReactNode;
-  startedAt: number;
-}) {
+export function PreviewProvider({ children, startedAt }: { children: ReactNode; startedAt: number }) {
   const preview = usePreviewState(startedAt);
   return <PreviewContext.Provider value={preview}>{children}</PreviewContext.Provider>;
 }

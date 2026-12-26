@@ -1,5 +1,7 @@
 "use client";
 
+import { demoRole, localDemo, enterDemo, exitDemo, type DemoRole } from "@/lib/localDemo";
+import { CustomPopover } from "./Disclosure";
 import { Identity } from "./Controls";
 import { useState } from "react";
 import { Check, Eye, EyeOff, ArrowRight, ChevronRight, UserRound, Tent, ClipboardList } from "lucide-react";
@@ -59,7 +61,10 @@ export function Gate({ name, children }: { name: Workspace; children: ReactNode 
         <Identity />
         <p>Open the {name.toLowerCase()} preview to explore this screen with sample data.</p>
         <div className="row wrap">
-          <button className="btn" onClick={() => setWorkspace(name)}>
+          <button
+            className="btn"
+            onClick={() => (demoRole() ? enterDemo(name, routes[name]) : setWorkspace(name))}
+          >
             Open {name.toLowerCase()} preview
           </button>
           <Link className="plain" href="/login">
@@ -74,7 +79,7 @@ export function Gate({ name, children }: { name: Workspace; children: ReactNode 
 export function Account({ next }: { next?: string }) {
   const { live, workspace, setWorkspace } = usePreview(),
     router = useRouter();
-  const [preview, setPreview] = useState(Boolean(workspace && !live)),
+  const [preview, setPreview] = useState(Boolean(demoRole() || (workspace && !live))),
     [reveal, setReveal] = useState(false),
     [success, setSuccess] = useState(""),
     [invalid, setInvalid] = useState("");
@@ -124,9 +129,15 @@ export function Account({ next }: { next?: string }) {
         <Backdrop />
       </div>
       <section className="glass">
-        <h1>{signed ? "Your account" : "Welcome back"}</h1>
-        <p>{signed ? "Manage your HeatGrid session." : "Find water, shade and relief across Karachi."}</p>
-        {!live && !success && (
+        <h1>{demoRole() ? "Switch Demo Role" : signed ? "Your account" : "Welcome back"}</h1>
+        <p>
+          {demoRole()
+            ? "Explore HeatGrid with isolated sample records."
+            : signed
+              ? "Manage your HeatGrid session."
+              : "Find water, shade and relief across Karachi."}
+        </p>
+        {!live && !success && !demoRole() && (
           <Glide selected={String(preview)} className="access-tabs">
             <button aria-pressed={!preview} onClick={() => setPreview(false)}>
               Sign in
@@ -155,6 +166,8 @@ export function Account({ next }: { next?: string }) {
             )}
             <HoldExit label="Log out" action={async () => (await live.auth.signOut()).ok} />
           </div>
+        ) : demoRole() ? (
+          <DemoOptions />
         ) : preview && !live ? (
           <div className="role-options">
             {(Object.keys(routes) as Workspace[]).map((name) => {
@@ -228,7 +241,7 @@ export function Account({ next }: { next?: string }) {
           </form>
         )}
         {live?.auth.error && <p role="alert">{live.auth.error.message}</p>}
-        {!success && !signed && session?.status !== "loading" && (
+        {!success && !signed && !demoRole() && session?.status !== "loading" && (
           <>
             <Tap
               className={live ? "outline" : "guest"}
@@ -241,6 +254,11 @@ export function Account({ next }: { next?: string }) {
               <UserRound size={17} />
               Continue as Guest
             </Tap>
+            {localDemo() && (
+              <CustomPopover className="quick-access" label="Quick Demo Access">
+                <DemoOptions />
+              </CustomPopover>
+            )}
             <small>
               New to HeatGrid?{" "}
               <Link className="text-link" href="/signup">
@@ -252,5 +270,60 @@ export function Account({ next }: { next?: string }) {
         )}
       </section>
     </main>
+  );
+}
+
+function DemoOptions() {
+  const [busy, setBusy] = useState<DemoRole>();
+  const [error, setError] = useState(false);
+  return (
+    <div className="role-options demo-choices">
+      <small>Isolated sample data · Changes reset on refresh or role switch.</small>
+      {(["Guest", "Citizen", "Operator", "Admin"] as const).map((role) => {
+        const Icon = role === "Guest" ? UserRound : icons[role];
+        const title = {
+          Guest: "Guest",
+          Citizen: "Citizen / Rider",
+          Operator: "Station Operator",
+          Admin: "Administrator",
+        }[role];
+        return (
+          <button
+            key={role}
+            disabled={!!busy}
+            aria-label={title}
+            aria-busy={role === busy}
+            className="workspace-option"
+            onClick={() => {
+              setBusy(role);
+              try {
+                enterDemo(role, role === "Guest" ? "/" : routes[role]);
+              } catch {
+                setBusy(undefined);
+                setError(true);
+              }
+            }}
+          >
+            <Icon />
+            <span>
+              <strong>{busy === role ? "Opening…" : title}</strong>
+              <small>{role === "Guest" ? "Explore water stations and plan trips" : descriptions[role]}</small>
+            </span>
+            <ChevronRight />
+          </button>
+        );
+      })}
+      {error && <p role="alert">Enable tab storage to use demo access.</p>}
+      {demoRole() && (
+        <>
+          <button className="plain" onClick={() => window.location.reload()}>
+            Reset demo data
+          </button>
+          <button className="btn outline" onClick={exitDemo}>
+            Exit Demo
+          </button>
+        </>
+      )}
+    </div>
   );
 }

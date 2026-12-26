@@ -1,11 +1,12 @@
 "use client";
 
+import { demoEnabled, demoRole, exitDemo } from "@/lib/localDemo";
 import { NavigationTools } from "./Controls";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { MapPin, UserRound } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useEntrance } from "./Motion";
 import { roleHomePaths } from "@/lib/auth";
 import { LiveProvider } from "./LiveProvider";
@@ -26,6 +27,7 @@ function Profile({ home }: { home: boolean }) {
   const session = live?.auth.session;
   const role = session?.status === "authenticated" ? session.profile.role : undefined;
   async function logout() {
+    if (!live && demoRole()) return exitDemo();
     if (live) {
       const result = await live.auth.signOut();
       if (!result.ok) {
@@ -42,7 +44,7 @@ function Profile({ home }: { home: boolean }) {
     <div className="row profile">
       <ReminderMenu />
       <Splash />
-      {workspace || session?.status === "profile_missing" ? (
+      {workspace || (!live && demoRole()) || session?.status === "profile_missing" ? (
         <div
           ref={menu}
           className="account-control"
@@ -65,7 +67,7 @@ function Profile({ home }: { home: boolean }) {
             onClick={() => setOpen(!open)}
           >
             <UserRound size={18} />
-            {workspace ?? "Account"}
+            {workspace ?? (!live ? "Guest" : "Account")}
           </button>
           {open && home ? (
             <OriginMenu id="account-panel" anchor={trigger}>
@@ -74,9 +76,18 @@ function Profile({ home }: { home: boolean }) {
                 href={role ? roleHomePaths[role] : "/login"}
                 onClick={() => setOpen(false)}
               >
-                {live ? (role ? "My workspace" : "Account options") : "Switch preview"}
+                {live
+                  ? role
+                    ? "My workspace"
+                    : "Account options"
+                  : demoRole()
+                    ? "Switch Demo Role"
+                    : "Switch preview"}
               </Link>
-              <HoldExit action={logout} label={live ? "Log out" : "Exit preview"} />
+              <HoldExit
+                action={logout}
+                label={live ? "Log out" : demoRole() ? "Exit Demo" : "Exit preview"}
+              />
             </OriginMenu>
           ) : (
             open && (
@@ -86,10 +97,16 @@ function Profile({ home }: { home: boolean }) {
                   href={role ? roleHomePaths[role] : "/login"}
                   onClick={() => setOpen(false)}
                 >
-                  {live ? (role ? "My workspace" : "Account options") : "Switch preview"}
+                  {live
+                    ? role
+                      ? "My workspace"
+                      : "Account options"
+                    : demoRole()
+                      ? "Switch Demo Role"
+                      : "Switch preview"}
                 </Link>
                 <button className="btn outline" onClick={logout} disabled={live?.auth.isSubmitting}>
-                  {live ? "Log out" : "Exit preview"}
+                  {live ? "Log out" : demoRole() ? "Exit Demo" : "Exit preview"}
                 </button>
               </div>
             )
@@ -110,12 +127,16 @@ function Profile({ home }: { home: boolean }) {
   );
 }
 
+const subscribe = () => () => {};
 export function AppShell({ children, startedAt }: { children: ReactNode; startedAt: number }) {
   const pathname = usePathname();
   const home = pathname === "/";
   const main = useRef<HTMLElement>(null);
   useEntrance(main, pathname, ".screen-heading");
-  const Provider = liveMode ? LiveProvider : PreviewProvider;
+  const role = useSyncExternalStore(subscribe, demoRole, () => (demoEnabled ? undefined : null));
+  if (role === undefined) return null;
+  const usingLive = liveMode && !role;
+  const Provider = usingLive ? LiveProvider : PreviewProvider;
   if (pathname === "/showcase") return children;
   return (
     <Provider startedAt={startedAt}>
@@ -150,7 +171,7 @@ export function AppShell({ children, startedAt }: { children: ReactNode; started
             <div className="topbar">
               {home && <div id="overview-search" />}
               <LocationBar />
-              {!liveMode && (
+              {!usingLive && (
                 <span className="demo-tag" title="Changes reset on refresh">
                   Demo preview
                 </span>

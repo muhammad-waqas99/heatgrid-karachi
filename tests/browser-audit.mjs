@@ -80,7 +80,10 @@ try {
     assert.equal(await line.getAttribute("d"), route);
     if (mode === "Road") assert(await rider.isChecked());
     const b = await button("Destination landmark").innerText();
-    await button("Select This Station").click();
+    await page.locator(".stop-card[data-picked=true]").waitFor();
+    await button("Compare direct route").click();
+    assert.match(await page.locator(".trip-summary").innerText(), /Direct A .* B/);
+    await button("Hide direct route").click();
     await page.locator(".water-waypoint").waitFor();
     assert.equal(await button("Destination landmark").innerText(), b);
     await page.locator(".stop-card").getByRole("button", { name: "Remove stop" }).click();

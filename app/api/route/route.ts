@@ -3,7 +3,7 @@ import type { ErrorResponse } from "@/lib/errors";
 
 export async function POST(request: Request) {
   const input = await readRouteRequest(request);
-  const result = input.ok ? await getRouteFromProvider(input.data) : input;
+  const result = input.ok ? await getRouteFromProvider(input.data, request.signal) : input;
   const headers = { "Cache-Control": "no-store" };
   if (result.ok) return Response.json(result.data, { headers });
 

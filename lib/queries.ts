@@ -80,7 +80,7 @@ export interface PlanningQueries {
 }
 
 export interface RoutingQueries {
-  getRoute(request: RouteRequest): Promise<Result<RouteResponse>>;
+  getRoute(request: RouteRequest, signal?: AbortSignal): Promise<Result<RouteResponse>>;
 }
 
 export interface EvidenceQueries {

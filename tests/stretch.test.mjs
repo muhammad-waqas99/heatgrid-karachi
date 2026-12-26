@@ -132,7 +132,10 @@ test("ordered A, water and B are sent together for shortest routing and measured
  const request=JSON.parse(init.body);
  assert.deepEqual(request.coordinates,[sample.request.from,via,sample.request.to]);
  assert.equal(request.preference,"shortest");
- return Response.json({features:[{geometry:fixture.geometry,properties:{summary:{distance:fixture.distanceM,duration:fixture.durationS}}}]})
+ const points=fixture.geometry.coordinates;
+ const index=points.findIndex(([x,y])=>Math.hypot(x-via[0],y-via[1])<0.0002);
+ const segment={distance:fixture.distanceM/2,duration:fixture.durationS/2};
+ return Response.json({features:[{geometry:fixture.geometry,properties:{way_points:[0,index,points.length-1],segments:[segment,segment],summary:{distance:fixture.distanceM,duration:fixture.durationS}}}]})
  });
  const result=await provider({...sample.request,via});
  assert.equal(result.ok,true);
@@ -147,4 +150,37 @@ test("ordered A, water and B are sent together for shortest routing and measured
  }
  const tie={extraM:0,extraS:10};
  assert.deepEqual(rankDetours([comparisons[0],tie,comparisons[1]]),[comparisons[1],tie,comparisons[0]]);
+});
+
+test("provider verifies the actual snapped intermediate index and both road legs",async()=>{
+ const {createRouteProvider}=await import("../lib/server/routing.ts");
+ const {compareDetour,rankDetours}=await import("../lib/engine/detours.ts");
+ const from=[67.02,24.86],via=[67.029,24.862],to=[67.05,24.87];
+ const properties={summary:{distance:3100,duration:260},way_points:[0,1,3],segments:[{distance:1200,duration:130},{distance:1900,duration:130}]};
+ const get=createRouteProvider(()=>"test",async()=>Response.json({features:[{geometry:{type:"LineString",coordinates:[from,via,[67.04,24.86],to]},properties}]}));
+ const input={mode:"road",from,via,to};
+ const {data}=await get(input);
+ assert.equal(data.waypoint.index,1);
+ assert.equal(data.waypoint.legs[1].distanceM,1900);
+ assert.deepEqual(compareDetour({distanceM:2500,durationS:240},data),{extraM:600,extraS:20,percent:24});
+ assert.equal(compareDetour({distanceM:0,durationS:0},data).percent,null);
+ assert.equal(rankDetours([20,4].map(age=>({age,extraM:5,extraS:2})))[0].age,4);
+ for(const bad of [[0,2,3],[0,3,3],[1,0,3],[0,1],null]){
+  properties.way_points=bad;
+  assert.equal((await get(input)).error.code,"no_route");
+ }
+ properties.way_points=[0,1,3];
+ properties.segments[1].distance=500;
+ assert.equal((await get(input)).error.code,"no_route");
+ properties.segments=[];
+ assert.equal((await get(input)).error.code,"no_route");
+});
+
+test("normalized loopback route requests must match the browser host and port",async()=>{
+ const {readRouteRequest}=await import("../lib/server/routing.ts");
+ const local=site=>new Request("http://localhost:3003/api/route",{method:"POST",headers:{
+   "content-type":"application/json",host:"127.0.0.1:3003",origin:"http://127.0.0.1:3003","sec-fetch-site":site
+ },body:JSON.stringify({from:[67.03,24.86],to:[67.07,24.91],mode:"walk"})});
+ assert.equal((await readRouteRequest(local("same-origin"))).ok,true);
+ assert.equal((await readRouteRequest(local("cross-site"))).error.status,403);
 });

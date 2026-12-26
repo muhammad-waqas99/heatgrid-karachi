@@ -570,7 +570,7 @@
   background: #007867;
 }
 .journey .journey-B {
-  background: #1859cd;
+  background: #c02d36;
 }
 .water-waypoint {
   background: #0098c3;
@@ -837,7 +837,8 @@
   gap: 7px;
 }
 .trip-map[data-stop] .water-waypoint {
-  background: #007363;
+  background: #125aca;
+  padding: 3px;
 }
 .journey .trip-map .trip-credit {
   background: var(--hg-surface);
@@ -998,3 +999,16 @@
     animation: hgFade 0.75s alternate infinite;
   }
 }
+
+.trip-cost { grid-column: 2 / -1; display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.trip-cost .proximity { display:block; flex:1; min-width:48px; max-width:110px }
+.journey .trip-summary .plain { font-size:13px; text-decoration:underline; }
+.journey-arrow {pointer-events:none}
+
+@media (min-width:721px) and (min-height:501px) {
+  .journey-top:has(.trip-summary) {height:clamp(620px,70dvh,700px)}
+  .journey .directions:has(.trip-summary) {padding-block:14px;gap:6px}
+}
+.journey .trip-summary[role=status] {gap:4px 16px;padding:10px 12px}
+.journey .trip-summary button {min-height:30px}
+.journey .trip-summary small {overflow-wrap:anywhere}

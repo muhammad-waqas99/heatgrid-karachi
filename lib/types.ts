@@ -148,7 +148,9 @@ export interface RouteRequest {
   mode: RouteMode;
 }
 
+export interface RouteLeg { distanceM: number; durationS: number }
 export interface RouteResponse {
+  waypoint?: { index: number; offsetM: number; legs: [RouteLeg, RouteLeg] };
   geometry: { type: "LineString"; coordinates: readonly LngLat[] };
   distanceM: number;
   durationS: number;

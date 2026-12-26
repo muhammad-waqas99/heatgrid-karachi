@@ -22,6 +22,9 @@ export interface MapProps {
   pinLabels?: string[];
   route?: Point[];
   stop?:Point;
+  split?:number;
+  comparison?:Point[];
+  legLabels?:string[];
   journey?:boolean;
   fitEvents?: boolean;
   onSelect?: (id: string) => void;

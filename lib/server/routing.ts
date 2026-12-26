@@ -52,10 +52,16 @@ function parseRequest(value: unknown): RouteRequest | null {
 
 export async function readRouteRequest(request: Request): Promise<Result<RouteRequest>> {
   const origin = request.headers.get("origin");
-  if (
-    (origin && origin !== new URL(request.url).origin) ||
-    request.headers.get("sec-fetch-site") === "cross-site"
-  ) {
+  // Next can normalize a loopback URL to localhost. Require the original
+  // browser Host, scheme, port and same-origin fetch metadata to agree.
+  const url = new URL(request.url);
+  const host = request.headers.get("host");
+  const local =
+    ["localhost", "127.0.0.1"].includes(url.hostname) &&
+    request.headers.get("sec-fetch-site") === "same-origin" &&
+    ["localhost", "127.0.0.1"].some((name) => host === name + (url.port ? ":" + url.port : "")) &&
+    origin === url.protocol + "//" + host;
+  if ((origin && origin !== url.origin && !local) || request.headers.get("sec-fetch-site") === "cross-site") {
     return {
       ok: false,
       error: { code: "forbidden", status: 403, message: "Open HeatGrid to request a route." },
@@ -93,7 +99,29 @@ export async function readRouteRequest(request: Request): Promise<Result<RouteRe
   }
 }
 
-function parseRoute(payload: unknown, profile: RouteResponse["profile"]): RouteResponse | null {
+// A close pass elsewhere on the line is not proof of a reachable stop.
+function gap(a: LngLat, b: LngLat) {
+  const rad = Math.PI / 180;
+  return 6371000 * rad * Math.hypot((a[0] - b[0]) * Math.cos(a[1] * rad), a[1] - b[1]);
+}
+function readLeg(value: unknown) {
+  if (!value || typeof value !== "object" || !("distance" in value) || !("duration" in value)) return;
+  const { distance, duration } = value;
+  if (
+    typeof distance === "number" &&
+    Number.isFinite(distance) &&
+    distance > 0 &&
+    typeof duration === "number" &&
+    Number.isFinite(duration) &&
+    duration > 0
+  )
+    return { distanceM: distance, durationS: duration };
+}
+function parseRoute(
+  payload: unknown,
+  profile: RouteResponse["profile"],
+  input: RouteRequest,
+): RouteResponse | null {
   if (!payload || typeof payload !== "object" || !("features" in payload) || !Array.isArray(payload.features))
     return null;
   for (const feature of payload.features as unknown[]) {
@@ -128,10 +156,40 @@ function parseRoute(payload: unknown, profile: RouteResponse["profile"]): RouteR
     )
       continue;
 
+    const points = geometry.coordinates;
+    if (gap(input.from, points[0]) > 250 || gap(input.to, points[points.length - 1]) > 250) continue;
+    let waypoint: RouteResponse["waypoint"];
+    if (input.via) {
+      const { way_points: indices, segments }: Record<string, unknown> = { ...properties };
+      if (
+        !Array.isArray(indices) ||
+        indices.length !== 3 ||
+        indices[0] !== 0 ||
+        indices[2] !== points.length - 1 ||
+        !Array.isArray(segments) ||
+        segments.length !== 2
+      )
+        continue;
+      const index = indices[1];
+      if (!Number.isInteger(index) || index <= 0 || index >= points.length - 1) continue;
+      const offsetM = gap(input.via, points[index]);
+      const first = readLeg(segments[0]),
+        second = readLeg(segments[1]);
+      if (
+        offsetM > 100 ||
+        !first ||
+        !second ||
+        Math.abs(first.distanceM + second.distanceM - distance) > 1 ||
+        Math.abs(first.durationS + second.durationS - duration) > 1
+      )
+        continue;
+      waypoint = { index, offsetM, legs: [first, second] };
+    }
     return {
+      waypoint,
       geometry: { type: "LineString", coordinates: geometry.coordinates },
-      distanceM: distance,
-      durationS: duration,
+      distanceM: waypoint ? waypoint.legs[0].distanceM + waypoint.legs[1].distanceM : distance,
+      durationS: waypoint ? waypoint.legs[0].durationS + waypoint.legs[1].durationS : duration,
       profile,
       source: "openrouteservice",
       attribution: "© openrouteservice.org by HeiGIT · © OpenStreetMap contributors",
@@ -148,7 +206,7 @@ export function createRouteProvider(
   let intervalEnds = 0;
   let requests = 0;
 
-  return async function getRoute(input: RouteRequest): Promise<Result<RouteResponse>> {
+  return async function getRoute(input: RouteRequest, signal?: AbortSignal): Promise<Result<RouteResponse>> {
     const apiKey = key()?.trim();
     if (!apiKey) return { ok: false, error: unavailable };
 
@@ -169,12 +227,12 @@ export function createRouteProvider(
           headers: { Authorization: apiKey, "Content-Type": "application/json" },
           body: JSON.stringify({
             coordinates: input.via ? [input.from, input.via, input.to] : [input.from, input.to],
-            instructions: false,
+            instructions: !!input.via,
             preference: "shortest",
           }),
           cache: "no-store",
           redirect: "error",
-          signal: AbortSignal.timeout(5_000),
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(6500)]) : AbortSignal.timeout(6500),
         },
       );
       if (!response.ok) {
@@ -182,7 +240,7 @@ export function createRouteProvider(
         if (response.status === 404 || response.status === 422) return { ok: false, error: noRoute };
         return { ok: false, error: unavailable };
       }
-      const data = parseRoute(await response.json(), profile);
+      const data = parseRoute(await response.json(), profile, input);
       return data ? { ok: true, data } : { ok: false, error: noRoute };
     } catch {
       return { ok: false, error: unavailable };

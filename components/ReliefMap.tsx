@@ -118,6 +118,9 @@ export default function ReliefMap({
   pinLabels,
   route,
   stop,
+  split,
+  comparison,
+  legLabels,
   journey,
   fitEvents,
   onSelect,
@@ -290,7 +293,7 @@ export default function ReliefMap({
     }
   }, [citywide, east, items, interactive, selected]);
 
-  const pinKey = JSON.stringify([pins, pinLabels, stop]);
+  const pinKey = JSON.stringify([pins, pinLabels, stop, split, legLabels]);
   const drawRoute = useEffectEvent(() => {
     const map = instance.current;
     if (!map) return;
@@ -298,31 +301,77 @@ export default function ReliefMap({
     const group = L.layerGroup().addTo(map);
     if (route?.length && route.every(inKarachi)) {
       const style = { smoothFactor: 0, interactive: false };
-      for (const options of [
-        { weight: 9, color: "white", className: "route-casing" },
-        { weight: 5, color: "#1768de", className: "hg-route" },
-      ]) {
-        const line = L.polyline(route, { ...style, ...options, noClip: true }).addTo(group);
-        const path = line.getElement();
-        if (journey && path && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          path.setAttribute("pathLength", "1");
-          drawings.push(
-            gsap.fromTo(
-              path,
-              { strokeDasharray: "1 1", strokeDashoffset: 1 },
-              {
-                strokeDashoffset: 0,
-                duration: 1.3,
-                ease: "power1.inOut",
-                clearProps: "strokeDasharray,strokeDashoffset",
-              },
-            ),
-          );
+      const parts = split ? [route.slice(0, split + 1), route.slice(split)] : [route];
+      parts.forEach((part, i) => {
+        const color = i ? "#007968" : "#1768de";
+        const delay = i ? 0.75 : 0;
+        const duration = split ? 0.75 : 1.3;
+        for (const options of [
+          { weight: 9, color: "white", className: "route-casing" },
+          {
+            weight: 5,
+            color,
+            className: "hg-route",
+            interactive: !!legLabels?.[i],
+            bubblingMouseEvents: false,
+          },
+        ]) {
+          const line = L.polyline(part, { ...style, ...options, noClip: true }).addTo(group);
+          if (options.interactive && legLabels?.[i]) line.bindTooltip(legLabels[i], { sticky: true });
+          const path = line.getElement();
+          if (journey && path && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            path.setAttribute("pathLength", "1");
+            drawings.push(
+              gsap.fromTo(
+                path,
+                { strokeDasharray: "1 1", strokeDashoffset: 1 },
+                {
+                  strokeDashoffset: 0,
+                  duration,
+                  delay,
+                  ease: "power1.inOut",
+                  clearProps: "strokeDasharray,strokeDashoffset",
+                },
+              ),
+            );
+          }
         }
-      }
+        if (journey && part.length >= 3) {
+          const mid = Math.floor(part.length / 2);
+          const a = map.project(part[mid - 1]),
+            b = map.project(part[mid]);
+          const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+          const arrow = L.marker(part[mid], {
+            interactive: false,
+            keyboard: false,
+            zIndexOffset: -500,
+            icon: L.divIcon({
+              className: "journey-arrow",
+              iconSize: [14, 14],
+              html:
+                '<svg viewBox="0 0 14 14" style="transform:rotate(' +
+                angle +
+                'deg)"><path d="M4 2 10 7 4 12" stroke="' +
+                color +
+                '" stroke-width="5" fill="none"/><path d="M4 2 10 7 4 12" stroke="white" stroke-width="2" fill="none"/></svg>',
+            }),
+          }).addTo(group);
+          const el = arrow.getElement();
+          if (el && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+            drawings.push(gsap.from(el, { opacity: 0, delay: delay + duration * 0.65, duration: 0.2 }));
+        }
+      });
       if (stop)
-        L.marker(stop, {
-          icon: L.divIcon({ className: "water-waypoint", iconSize: [22, 22], iconAnchor: [11, 11] }),
+        L.marker(split ? route[split] : stop, {
+          icon: L.divIcon({
+            className: "water-waypoint",
+            html:
+              '<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">' +
+              symbols.Water +
+              "</svg>",
+            iconSize: [30, 30],
+            iconAnchor: [15, 15],
+          }),
           title: "Water stop",
           zIndexOffset: 1500,
         })
@@ -334,7 +383,7 @@ export default function ReliefMap({
         L.circleMarker(endpoint, {
           className: "route-end",
           color: "white",
-          fillColor: "#1258b5",
+          fillColor: journey ? (index ? "#c02d36" : "#007867") : "#1258b5",
           fillOpacity: 1,
           radius: 6,
         })
@@ -377,6 +426,20 @@ export default function ReliefMap({
   });
   useEffect(() => drawRoute(), [citywide, draggablePins, east, pinKey, route, journey, recenter]);
 
+  useEffect(() => {
+    const map = instance.current;
+    if (!map || !comparison?.length) return;
+    const line = L.polyline(comparison, {
+      interactive: false,
+      dashArray: "6 8",
+      color: "#a44913",
+      weight: 4,
+      smoothFactor: 0,
+    }).addTo(map);
+    return () => {
+      line.remove();
+    };
+  }, [comparison, citywide, east]);
   const setViewport = useEffectEvent(() => {
     const map = instance.current;
     if (!map) return;
@@ -387,8 +450,8 @@ export default function ReliefMap({
     }
     if (route?.length && route.every(inKarachi))
       map.fitBounds([...route, ...(pins ?? [])], {
-        paddingTopLeft: [40, 60],
-        paddingBottomRight: [65, 50],
+        paddingTopLeft: journey ? [52, 85] : [40, 60],
+        paddingBottomRight: journey ? [65, map.getSize().x < 500 ? 116 : 90] : [65, 50],
         animate: !!journey && !matchMedia("(prefers-reduced-motion: reduce)").matches,
         duration: 0.45,
       });

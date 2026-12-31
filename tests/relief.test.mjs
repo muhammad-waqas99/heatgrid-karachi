@@ -16,14 +16,14 @@ const now = Date.parse("2026-12-24T08:00:00Z");
 const station = { status: "open", water: true, shade: null, cooling: true, checkedAt: new Date(now).toISOString() };
 const timeBefore = (minutes) => new Date(now - minutes * 60_000).toISOString();
 
-test("freshness uses the 60 and 120 minute boundaries and rejects missing or future timestamps", async () => {
+test("freshness uses the 120 and 240 minute boundaries and rejects missing or future timestamps", async () => {
   const { getStationFreshness } = await import("../lib/engine/freshness.ts");
   for (const [time, expected] of [
     [timeBefore(0), "confirmed"],
-    [timeBefore(59.99), "confirmed"],
-    [timeBefore(60), "aging"],
-    [timeBefore(119.99), "aging"],
-    [timeBefore(120), "stale"],
+    [timeBefore(119.99), "confirmed"],
+    [timeBefore(120), "aging"],
+    [timeBefore(239.99), "aging"],
+    [timeBefore(240), "stale"],
     [timeBefore(-1), "unconfirmed"],
     [null, "unconfirmed"],
     ["invalid", "unconfirmed"],
@@ -37,7 +37,7 @@ test("recommendations require a recent snapshot, fresh open stations and resourc
   assert.deepEqual(getEligibleResources({ ...station, water: false }, timeBefore(0), now), ["shade"]);
   assert.deepEqual(getEligibleResources({ ...station, status: "temporary" }, timeBefore(0), now), []);
   assert.deepEqual(getEligibleResources({ ...station, status: "closed" }, timeBefore(0), now), []);
-  assert.deepEqual(getEligibleResources({ ...station, checkedAt: timeBefore(60) }, timeBefore(0), now), []);
+  assert.deepEqual(getEligibleResources({ ...station, checkedAt: timeBefore(120) }, timeBefore(0), now), []);
   assert.deepEqual(getEligibleResources(station, timeBefore(2.01), now), []);
   assert.deepEqual(getEligibleResources(station, null, now), []);
 });
@@ -145,7 +145,7 @@ test("cleanup relief takes at most three eligible stations within one kilometre"
   const venue = { lat: 24.86, lng: 67.03 };
   const stations = [
     { ...station, ...venue, id: "closed", status: "closed" },
-    { ...station, ...venue, id: "aging", checkedAt: timeBefore(60) },
+    { ...station, ...venue, id: "aging", checkedAt: timeBefore(120) },
     { ...station, ...venue, id: "a", water: false },
     { ...station, ...venue, id: "b", lat: 24.861 },
     { ...station, ...venue, id: "c", lat: 24.8689 },

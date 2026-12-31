@@ -1,7 +1,7 @@
 import type { Station } from "../../components/demo/fixtures";
 
-export const freshMinutes = 60;
-export const staleMinutes = 120;
+export const freshMinutes = 120;
+export const staleMinutes = 240;
 
 export function waterStatus(c: Station) {
   if (c.state === "temporary") return "Temporary closure";

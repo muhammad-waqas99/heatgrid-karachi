@@ -49,6 +49,7 @@ export function Gate({ name, children }: { name: Workspace; children: ReactNode 
           <Link className="btn" href={"/login?next=" + encodeURIComponent(pathname)}>
             Account options
           </Link>
+          {name==="Citizen" && session.status==="guest" && <Link className="text-link" href="/signup">Create citizen account</Link>}
         </section>
       </>
     );

@@ -64,6 +64,11 @@ export async function testBrowser(db) {
       return route.fulfill({ contentType: "image/jpeg", body: images.get(file) });
     }
     let result = [];
+    if (path === "signup") {
+      assert.equal(body.data.heatgrid_signup, "citizen");
+      assert.equal(body.data.role, undefined);
+      return route.fulfill({ json: { id: id(7), email: body.email } });
+    }
     if (path === "set_participation")
       result = (await rows("select * from public.set_participation($1,$2)", [body.event_id, body.action]))[0];
 
@@ -106,19 +111,20 @@ export async function testBrowser(db) {
     await page.addInitScript(
       ({ id, dark }) => {
         localStorage.setItem("heatgrid-theme", dark ? "dark" : "light");
-        localStorage.setItem(
-          "sb-127-auth-token",
-          JSON.stringify({
-            user: { id },
-            access_token: "test-" + id,
-            refresh_token: "local-only",
-            token_type: "bearer",
-            expires_in: 3600,
-            expires_at: Math.round(Date.now() / 1000) + 3600,
-          }),
-        );
+        if (id)
+          localStorage.setItem(
+            "sb-127-auth-token",
+            JSON.stringify({
+              user: { id },
+              access_token: "test-" + id,
+              refresh_token: "local-only",
+              token_type: "bearer",
+              expires_in: 3600,
+              expires_at: Math.round(Date.now() / 1000) + 3600,
+            }),
+          );
       },
-      { id: id(user), dark: width < 1024 },
+      { id: user ? id(user) : null, dark: width < 1024 },
     );
     await page.goto(app + path, { waitUntil: "domcontentloaded", timeout: 90000 });
   }
@@ -231,6 +237,38 @@ export async function testBrowser(db) {
     await page.getByText("Resolved", { exact: false }).first().waitFor();
     await btn("Request reopening").waitFor();
     await shot("timeline");
+    await open(3, "/reports/" + id(21));
+    await command("Verify");
+    await open(2, "/cleanups", 390);
+    await click("Community reports");
+    await btn("Propose cleanup").waitFor();
+    await shot("community");
+    await click("Propose cleanup");
+    const popup = page.locator(".case-action dialog[open]");
+    assert.match(await popup.locator("input[name=title]").inputValue(), /Blocked Drainage/i);
+    await popup.locator("input[name=place]").fill("West gate");
+    await popup.locator("input[name=start]").fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16));
+    await popup.locator("textarea[name=note]").fill("Organize a public cleanup");
+    await click("Confirm propose cleanup");
+    await btn("Confirm propose cleanup").waitFor({ state: "hidden" });
+    await open(3, "/cleanups", 1024);
+    await click("Create cleanup");
+    await btn("Choose an existing report").click();
+    await page
+      .getByRole("option")
+      .filter({ hasText: /Blocked Drainage/i })
+      .click();
+    await shot("selected");
+    await open(0, "/signup", 375);
+    await btn("Create citizen account").waitFor();
+    await shot("signup");
+    await page.fill("input[name=display]", "Local volunteer");
+    await page.fill("input[name=email]", "test@example.invalid");
+    const pass = crypto.randomUUID();
+    await page.fill("input[name=password]", pass);
+    await page.fill("input[name=confirm]", pass);
+    await click("Create citizen account");
+    await page.getByText(/Check your inbox for the confirmation/).waitFor();
     assert.deepEqual(errors, []);
     console.log("Passed civic browser workflow");
   } catch (err) {

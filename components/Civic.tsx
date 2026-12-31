@@ -14,7 +14,14 @@ import {
 import { usePathname } from "next/navigation";
 import { Bell, ChevronRight, ClipboardCheck, MapPinned, Users, CalendarDays } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
-import { civicAction, sendPhoto, type Snapshot, type Job, type Entry } from "@/lib/civic";
+import {
+  civicAction,
+  sendPhoto,
+  type DirectoryReport,
+  type Snapshot,
+  type Job,
+  type Entry,
+} from "@/lib/civic";
 import { usePreview } from "./demo/Preview";
 import { stamp, type Cleanup, type Point } from "./demo/fixtures";
 import { CustomPopover } from "./Disclosure";
@@ -147,19 +154,46 @@ function FileGallery({ paths, kind }: { paths: string[]; kind: string }) {
 }
 const pk = (value?: string) =>
   value ? new Date(Date.parse(value) + 18000000).toISOString().slice(0, 16) : "";
-function ScheduleFields({ job, proposal }: { job?: Job; proposal: boolean }) {
+function ScheduleFields({
+  job,
+  proposal,
+  source,
+}: {
+  job?: Job;
+  proposal: boolean;
+  source?: DirectoryReport;
+}) {
   const { events } = usePreview(),
     event = events.find((e) => e.id === job?.event);
-  const [pin, place] = useState<Point | undefined>(event?.point ?? (job ? [job.lat, job.lng] : undefined));
+  const [pin, place] = useState<Point | undefined>(
+    event?.point ??
+      (source?.lat != null && source.lng != null
+        ? [source.lat, source.lng]
+        : job
+          ? [job.lat, job.lng]
+          : undefined),
+  );
   return (
     <>
       <label className="field">
         Cleanup title
-        <input required name="title" minLength={2} maxLength={100} defaultValue={event?.name ?? job?.title} />
+        <input
+          required
+          name="title"
+          minLength={2}
+          maxLength={100}
+          defaultValue={event?.name ?? job?.title ?? (source ? source.title + " cleanup" : "")}
+        />
       </label>
       <label className="field">
         Public meeting point
-        <input required name="place" minLength={2} maxLength={200} defaultValue={event?.area ?? job?.place} />
+        <input
+          required
+          name="place"
+          minLength={2}
+          maxLength={200}
+          defaultValue={event?.area ?? job?.place ?? (source?.area === "Karachi" ? "" : (source?.area ?? ""))}
+        />
       </label>
       <small>Choose a safe public meeting point on the map. This pin becomes public after approval.</small>
       <div className="case-map">
@@ -249,6 +283,7 @@ const words: Record<string, string> = {
   Attach: "Upload photo",
 };
 function Action({
+  initialReport = "",
   cmd,
   job,
   photo,
@@ -256,6 +291,7 @@ function Action({
   person,
   present,
 }: {
+  initialReport?: string;
   cmd: string;
   job?: Job;
   photo?: string;
@@ -269,6 +305,10 @@ function Action({
     [error, fail] = useState(""),
     [busy, working] = useState(false);
   const id = useRef<string | null>(null);
+  const [selected, selectReport] = useState(initialReport);
+  const canChoose = cmd === "Propose" || cmd === "Create";
+  const choices = canChoose ? data.directory?.filter((r) => r.id && r.phase === "Verified") : [];
+  const source = choices?.find((r) => r.id === selected);
   const formRef = useRef<HTMLFormElement>(null);
   const confirmed = useRef(false);
   const decision = ["Cancel", "Reject", "Approve", "Duplicate", "Remove registration"].includes(cmd);
@@ -319,7 +359,14 @@ function Action({
           payload.start = values.start + ":00+05:00";
           if (values.end) payload.end = values.end + ":00+05:00";
         }
-        await civicAction(cmd, payload);
+        if (canChoose && selected) {
+          if (!source) throw Error("Select a report still available for cleanup.");
+          if (cmd === "Create") {
+            const report = data.jobs?.find((j) => j.report === selected && j.phase === "Verified");
+            if (!report) throw Error("Refresh the report before scheduling.");
+            await civicAction("Publish", { ...payload, id: report.id, revision: report.revision });
+          } else await civicAction("Propose", { ...payload, sourceReport: selected });
+        } else await civicAction(cmd, payload);
         if (cmd === "Propose" && proposalPhoto instanceof File && proposalPhoto.size) {
           try {
             await sendPhoto({ id: String(payload.id), revision: 1 }, "Proposal", proposalPhoto);
@@ -349,6 +396,7 @@ function Action({
       label={action}
       onChange={(value) => {
         set(value);
+        if (value) selectReport(initialReport);
         fail("");
       }}
     >
@@ -359,8 +407,37 @@ function Action({
               {job.title} · {job.phase}
             </small>
           )}
+          {canChoose && (
+            <label className="field">
+              Organize around a report
+              <CustomSelect
+                value={selected}
+                aria-label="Choose an existing report"
+                onChange={(e) => selectReport(e.target.value)}
+              >
+                <option value="">Standalone cleanup</option>
+                {choices?.map((r) => (
+                  <option key={r.id} value={r.id!}>
+                    {reportCaption(r)}
+                  </option>
+                ))}
+                {selected && !source && (
+                  <option disabled value={selected}>
+                    Report no longer available
+                  </option>
+                )}
+              </CustomSelect>
+              <small>
+                {source
+                  ? "Approximate location only. Confirm the public meeting point below."
+                  : choices?.length
+                    ? "Only verified, unassigned reports can be scheduled."
+                    : "No verified reports awaiting a cleanup."}
+              </small>
+            </label>
+          )}
           {["Publish", "Create", "Reschedule", "Propose"].includes(cmd) && (
-            <ScheduleFields job={job} proposal={cmd === "Propose"} />
+            <ScheduleFields key={selected} source={source} job={job} proposal={cmd === "Propose"} />
           )}
           {cmd === "Profile" && (
             <>
@@ -475,6 +552,9 @@ function Action({
 }
 function Work({ job: j, standalone = false }: { job: Job; standalone?: boolean }) {
   const { workspace, events, issues, clock } = usePreview();
+  const { data } = useCivic();
+  const linked = data.links?.find((l) => l.proposal === j.id);
+  const linkedReport = linked && data.directory?.find((r) => r.id === linked.report);
   const drawer = useRef<HTMLDivElement>(null);
   useEntrance(drawer, j.id, ":scope > .row, :scope > .case-buttons, :scope > .case-map");
   const admin = workspace === "Admin",
@@ -484,7 +564,7 @@ function Work({ job: j, standalone = false }: { job: Job; standalone?: boolean }
   const r = issues.find((i) => i.id === j.report);
   const phase = j.phase,
     queue = phase === "Pending Review" || phase === "Reopened",
-    scheduled = phase === "Cleanup Scheduled",
+    scheduled = phase === "Cleanup Scheduled" && !linked?.event,
     started = !!event && Date.parse(event.start) <= clock;
   const actions: string[] = [];
   if (admin) {
@@ -521,6 +601,16 @@ function Work({ job: j, standalone = false }: { job: Job; standalone?: boolean }
         {j.suggested && " · Suggested " + stamp(j.suggested)}
         {j.staff && (standalone ? "Assigned to " : " · Assigned to ") + j.staff}
       </small>
+      {linkedReport && (
+        <Link className="text-link" href={"/reports/" + linkedReport.id}>
+          Linked report · {reportCaption(linkedReport)}
+        </Link>
+      )}
+      {linked?.event && (
+        <Link className="text-link" href={"/cleanups/" + linked.event}>
+          View published cleanup
+        </Link>
+      )}
       {j.original && (
         <Link className="text-link" href={"/reports/" + j.original}>
           View original report
@@ -676,7 +766,8 @@ export function CivicQueue({ view }: { view: "Operator" | "Citizen" | "Admin" | 
       ? ["Pending Review", "Reopened", "Awaiting Final Approval"].includes(j.phase)
       : view === "Operator"
         ? !["Completed", "Resolved"].includes(j.phase)
-        : j.kind === "Proposal" && (citizen || !j.event),
+        : j.kind === "Proposal" &&
+          (citizen || (!j.event && !data.links?.some((l) => l.proposal === j.id && l.event))),
   );
   const jobs = all.filter(
     (j) =>
@@ -797,8 +888,92 @@ export function CivicQueue({ view }: { view: "Operator" | "Citizen" | "Admin" | 
 function attendance(v?: boolean | null) {
   return v === true ? "Attended" : v === false ? "Absent" : "Attendance pending";
 }
+function reportCaption(r: DirectoryReport) {
+  return [
+    r.title,
+    r.area,
+    r.lat != null && r.lng != null ? r.lat.toFixed(3) + ", " + r.lng.toFixed(3) : "",
+    r.day,
+    r.severity,
+    r.demo ? "Demo" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+export function CommunityReports() {
+  const { data, ready } = useCivic();
+  const { workspace, live } = usePreview();
+  const [query, search] = useState(""),
+    [filter, set] = useState("");
+  if (!live || !["Citizen", "Admin"].includes(workspace ?? "")) return null;
+  const rows = data.directory ?? [];
+  const visible = rows.filter(
+    (r) =>
+      (!filter || r.phase === filter) && reportCaption(r).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <CustomPopover className="case-drawer" label="Community reports" title="Community reports">
+      <div className="stack civic">
+        <small>
+          Public reports show an approximate pin. Reports under review or rejected show only a summary.
+        </small>
+        <label className="field">
+          Search reports
+          <input
+            type="search"
+            placeholder="Category, area or severity"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          Status
+          <CustomSelect value={filter} onChange={(e) => set(e.target.value)}>
+            <option value="">All stages</option>
+            {[...new Set(rows.map((r) => r.phase))].map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </CustomSelect>
+        </label>
+        <small role="status">
+          {!ready
+            ? "Loading reports…"
+            : !data.directory
+              ? "Report directory unavailable."
+              : visible.length + " of " + rows.length + " reports"}
+        </small>
+        {visible.map((r, i) => (
+          <article className="stack case-row" key={r.id ?? i}>
+            <div>
+              <strong>
+                {r.title}
+                {r.demo ? " · Demo" : ""}
+              </strong>
+              <small>
+                {r.day} · {r.severity} severity · {r.phase}
+              </small>
+              {r.id && (
+                <Link className="text-link" href={"/reports/" + r.id}>
+                  {r.area} · View report
+                </Link>
+              )}
+            </div>
+            {r.id && r.phase === "Verified" && (
+              <Action
+                cmd={workspace === "Admin" ? "Create" : "Propose"}
+                initialReport={r.id}
+                label={workspace === "Admin" ? "Schedule cleanup" : "Propose cleanup"}
+              />
+            )}
+          </article>
+        ))}
+      </div>
+    </CustomPopover>
+  );
+}
 export function Propose() {
   const { workspace, live } = usePreview();
+  if (live && workspace === "Admin") return <Action cmd="Create" />;
   return live && workspace === "Citizen" ? (
     <Action cmd="Propose" />
   ) : (

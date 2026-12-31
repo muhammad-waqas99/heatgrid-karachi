@@ -34,7 +34,20 @@ export type EventInfo = {
   present: boolean | null;
   history?: Entry[];
 };
+export type DirectoryReport = {
+  id: string | null;
+  title: string;
+  day: string;
+  severity: string;
+  phase: string;
+  area: string | null;
+  lat: number | null;
+  lng: number | null;
+  demo: boolean;
+};
 export type Snapshot = {
+  directory?: DirectoryReport[];
+  links?: { proposal: string; report: string; event: string | null }[];
   alias?: string;
   consent?: boolean;
   operators?: Person[];

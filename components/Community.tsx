@@ -1,5 +1,5 @@
 "use client";
-import { CivicQueue, CivicReport, Phase, EventContext, Propose, useCivic } from "./Civic";
+import { CommunityReports, CivicQueue, CivicReport, Phase, EventContext, Propose, useCivic } from "./Civic";
 import { AnimatedDisclosure } from "./Disclosure";
 import { CustomSelect } from "./CustomSelect";
 
@@ -236,6 +236,7 @@ export function EventList() {
     <div className="cleanup-hub">
       <div className="row between wrap">
         <h1>Community cleanups</h1>
+        <CommunityReports />
         <Propose />
         <Link className="btn" href="/reports/new">
           Report an issue <ArrowUpRight size={16} />
@@ -748,6 +749,7 @@ export function Activity() {
         <section className="stack">
           <div className="row between wrap">
             <h2>My reports</h2>
+            <CommunityReports />
             <Link className="btn" href="/reports/new">
               New report
             </Link>
